@@ -48,11 +48,18 @@ function renderCard(item: Item, globalIndex: number) {
 export function MasonryGrid({
     posts,
     initialColumns = 3,
+    pageSize = 15,
 }: {
     posts: Post[];
     initialColumns?: 1 | 2 | 3;
+    pageSize?: number;
 }) {
     const [columnCount, setColumnCount] = useState<1 | 2 | 3>(initialColumns);
+    const [visibleCount, setVisibleCount] = useState<number>(pageSize);
+
+    useEffect(() => {
+        setVisibleCount(pageSize);
+    }, [posts, pageSize]);
 
     useEffect(() => {
         const mqDesktop = window.matchMedia('(min-width: 1024px)');
@@ -73,13 +80,16 @@ export function MasonryGrid({
         };
     }, []);
 
+    const visiblePosts = useMemo(() => posts.slice(0, visibleCount), [posts, visibleCount]);
+    const remaining = Math.max(0, posts.length - visiblePosts.length);
+
     // Build a single flat list of items interspersed with ads.
     // Organic distribution: first ad after 4 posts, then roughly every 7-9 posts.
     const items = useMemo<Item[]>(() => {
         const list: Item[] = [];
         let nextAdIndex = 4;
 
-        posts.forEach((p, i) => {
+        visiblePosts.forEach((p, i) => {
             if (i === nextAdIndex) {
                 list.push('ad');
                 const step = 7 + (i % 3);
@@ -89,7 +99,7 @@ export function MasonryGrid({
         });
 
         return list;
-    }, [posts]);
+    }, [visiblePosts]);
 
     const columns = useMemo<ColumnEntry[][]>(() => {
         if (columnCount === 1) return [];
@@ -129,23 +139,41 @@ export function MasonryGrid({
         );
     }
 
+    const loadMore = remaining > 0 ? (
+        <div className="mt-10 flex justify-center">
+            <button
+                type="button"
+                onClick={() => setVisibleCount(c => c + 12)}
+                className="px-6 py-3 rounded-2xl border border-sand-dark/50 bg-white text-ink font-semibold text-sm hover:bg-sand transition-colors shadow-sm cursor-pointer"
+            >
+                Vis flere artikler ({remaining} gjenstår)
+            </button>
+        </div>
+    ) : null;
+
     // Mobile single column: zero packing overhead, natural chronological scrolling.
     if (columnCount === 1) {
         return (
-            <div className="flex flex-col gap-4">
-                {items.map((item, i) => renderCard(item, i))}
-            </div>
+            <>
+                <div className="flex flex-col gap-4">
+                    {items.map((item, i) => renderCard(item, i))}
+                </div>
+                {loadMore}
+            </>
         );
     }
 
     // Tablet (2 cols) / Desktop (3 cols): shortest-column fluid masonry, single DOM mount.
     return (
-        <div className={columnCount === 3 ? 'grid grid-cols-3 gap-5 items-start' : 'grid grid-cols-2 gap-5 items-start'}>
-            {columns.map((col, colIdx) => (
-                <div key={colIdx} className="flex flex-col gap-5 min-w-0">
-                    {col.map(({ item, globalIndex }) => renderCard(item, globalIndex))}
-                </div>
-            ))}
-        </div>
+        <>
+            <div className={columnCount === 3 ? 'grid grid-cols-3 gap-5 items-start' : 'grid grid-cols-2 gap-5 items-start'}>
+                {columns.map((col, colIdx) => (
+                    <div key={colIdx} className="flex flex-col gap-5 min-w-0">
+                        {col.map(({ item, globalIndex }) => renderCard(item, globalIndex))}
+                    </div>
+                ))}
+            </div>
+            {loadMore}
+        </>
     );
 }

@@ -5,16 +5,13 @@ import { CATEGORY_LABEL, CATEGORY_ICON, SLUG_TO_DB_CATEGORY } from '@/lib/consta
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getInitialColumns } from '@/lib/viewport.server';
+import { MOCK_POSTS } from '@/lib/mock-posts';
+import { stripMarkdown } from '@/lib/text-utils';
 
 interface Props { params: Promise<{ slug: string }> }
 
 function toCardPost(post: Post): Post {
-    const raw = post.content || '';
-    const cleaned = raw
-        .replace(/:::image:\{[\s\S]*?\}:::/g, ' ')
-        .replace(/^##+ .*/gm, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+    const cleaned = stripMarkdown(post.content || '');
     const words = cleaned.split(/\s+/).filter(Boolean).length;
     return {
         ...post,
@@ -79,15 +76,3 @@ export default async function CategoryPage({ params }: Props) {
         </div>
     );
 }
-
-// Reuse mock posts from main page
-const MOCK_POSTS: Post[] = [
-    { id: '1', title: 'Er karakterer egentlig rettferdige?', slug: 'er-karakterer-rettferdige', content: 'Karaktersystemet vårt er designet for å måle kunnskap, men gjør det egentlig det? Mange elever opplever at karakterer er mer et mål på memoreringsevne enn faktisk forståelse.\n\nI en verden der kreativitet og kritisk tenkning stadig blir viktigere, bør vi spørre oss: er tallkarakterer utdatert?', category: 'school', created_at: new Date(Date.now() - 7200000).toISOString(), flag_count: 0, view_count: 247, is_featured: true, image_url: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=800&q=80', profiles: { username: 'martine_e' }, comment_count: 14 },
-    { id: '5', title: 'Leksefri skole – drøm eller virkelighet?', slug: 'leksefri-skole', content: 'Færre lekser er vedtatt i flere kommuner. Forskning spriker. Er lekser et nødvendig verktøy for læring, eller handler det bare om ytelse og kontroll?', category: 'school', created_at: new Date(Date.now() - 72000000).toISOString(), flag_count: 0, view_count: 71, is_featured: false, profiles: { username: 'lindam' }, comment_count: 7 },
-    { id: '3', title: 'Bør stemmealderen senkes til 16?', slug: 'stemmealer-16', content: 'Flere land i Europa har allerede senket stemmealderen til 16.', category: 'politics', created_at: new Date(Date.now() - 28800000).toISOString(), flag_count: 0, view_count: 134, is_featured: false, image_url: 'https://images.unsplash.com/photo-1540910419892-4a36d2c3266c?w=800&q=80', profiles: { username: 'sofiak' }, comment_count: 42 },
-    { id: '6', title: 'Gen Z og politisk apati – myte eller realitet?', slug: 'gen-z-politisk-apati', content: 'Valgdeltakelsen blant unge er lavere enn blant eldre. Men betyr dette at unge er apatiske?', category: 'politics', created_at: new Date(Date.now() - 93600000).toISOString(), flag_count: 0, view_count: 155, is_featured: false, profiles: { username: 'akselh' }, comment_count: 17 },
-    { id: '2', title: 'Ungdommens psykiske helse i sosiale mediers tid', slug: 'psykisk-helse-sosiale-medier', content: 'Vi bruker i snitt over 4 timer daglig på sosiale medier. Hva gjør dette med psyken vår?', category: 'mental_health', created_at: new Date(Date.now() - 18000000).toISOString(), flag_count: 0, view_count: 189, is_featured: true, image_url: 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=800&q=80', profiles: { username: 'oskarl' }, comment_count: 28 },
-    { id: '7', title: 'Ensomhet blant menn: et tabu vi ikke snakker om', slug: 'ensomhet-menn-tabu', content: 'Statistikk viser at menn i alle aldre er mer ensomme enn kvinner, men er langt mindre tilbøyelige til å søke hjelp.', category: 'mental_health', created_at: new Date(Date.now() - 129600000).toISOString(), flag_count: 0, view_count: 213, is_featured: false, profiles: { username: 'tobiasr' }, comment_count: 33 },
-    { id: '4', title: 'Klimaangst: en rasjonell respons?', slug: 'klimaangst-rasjonell', content: 'Stadig flere unge rapporterer om klimaangst. Men er bekymringen for fremtiden faktisk en sunn og rasjonell reaksjon?', category: 'society', created_at: new Date(Date.now() - 50400000).toISOString(), flag_count: 0, view_count: 98, is_featured: false, image_url: 'https://images.unsplash.com/photo-1569163139599-0f4517e36f51?w=800&q=80', profiles: { username: 'erikb' }, comment_count: 9 },
-    { id: '8', title: 'Influencer-kulturen og kropp: hvem har ansvar?', slug: 'influencer-kropp-ansvar', content: 'Når influencere med millioner av følgere markedsfører vekttapsprodukt og skjønnhetsoperasjoner, hvem bærer ansvaret?', category: 'society', created_at: new Date(Date.now() - 172800000).toISOString(), flag_count: 0, view_count: 89, is_featured: false, profiles: { username: 'idah' }, comment_count: 5 },
-];

@@ -2,18 +2,20 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MessageCircle, TrendingUp, Eye, Check } from 'lucide-react';
+import { MessageCircle, TrendingUp, Eye, Check, CornerDownRight } from 'lucide-react';
 import Image from 'next/image';
 import {
     CATEGORY_LABEL,
     CATEGORY_SLUG,
     CATEGORY_ICON,
 } from '@/lib/constants';
+import { stripMarkdown } from '@/lib/text-utils';
 
 export { CATEGORY_LABEL, CATEGORY_SLUG, CATEGORY_ICON };
 
 export interface Post {
     id: string;
+    authorId?: string;
     title: string;
     slug: string;
     content: string;
@@ -25,6 +27,14 @@ export interface Post {
     view_count: number;
     is_featured: boolean;
     comment_count?: number;
+    reply_count?: number;
+    replyTo?: {
+        postId: string;
+        slug: string;
+        title: string;
+        authorName: string;
+        stance?: 'motinnlegg' | 'tilsvar' | 'stotte';
+    };
     image_url?: string;
     profiles?: { username: string; avatar_seed?: string; avatar_url?: string };
     regions?: { level: string; id: string; name: string }[];
@@ -40,6 +50,12 @@ export interface Post {
     allowLicensing?: boolean;
 }
 
+function getStancePrefix(stance?: 'motinnlegg' | 'tilsvar' | 'stotte'): string {
+    if (stance === 'motinnlegg') return 'Motinnlegg til';
+    if (stance === 'stotte') return 'Støtter';
+    return 'Tilsvar til';
+}
+
 function getCardAuthorDisplay(authorName: string, coAuthors?: string[]): { label: string; tooltip?: string } {
     if (!coAuthors || coAuthors.length === 0) {
         return { label: authorName };
@@ -50,9 +66,37 @@ function getCardAuthorDisplay(authorName: string, coAuthors?: string[]): { label
     };
 }
 
-const SearchIcon = ({ className }: { className?: string }) => (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
-);
+function AuthorLink({
+    authorId,
+    label,
+    tooltip,
+    className,
+}: {
+    authorId?: string;
+    label: string;
+    tooltip?: string;
+    className?: string;
+}) {
+    const router = useRouter();
+    const target = authorId || label;
+    const go = (e: React.MouseEvent | React.KeyboardEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        router.push(`/skribent/${encodeURIComponent(target)}`);
+    };
+    return (
+        <span
+            role="link"
+            tabIndex={0}
+            onClick={go}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') go(e); }}
+            title={tooltip || `Se profilen til ${label}`}
+            className={`hover:text-ink hover:underline cursor-pointer ${className || ''}`}
+        >
+            {label}
+        </span>
+    );
+}
 
 /* ── Category badge — lightweight crisp bubble (avoids stacked backdrop-blur cost) ── */
 export function CategoryBadge({ category }: { category: string }) {
@@ -88,16 +132,12 @@ export function CategoryBadge({ category }: { category: string }) {
 
 function excerpt(text: string, max = 120) {
     if (!text) return '';
-    const cleaned = text
-        .replace(/:::image:\{[\s\S]*?\}:::/g, ' ')
-        .replace(/^##+ .*/gm, '')
-        .replace(/\n/g, ' ')
-        .trim();
+    const cleaned = stripMarkdown(text);
     return cleaned.slice(0, max) + (cleaned.length > max ? '…' : '');
 }
 
 function readTime(content: string) {
-    const words = (content || '').replace(/\n/g, ' ').split(/\s+/).filter(Boolean).length;
+    const words = stripMarkdown(content || '').split(/\s+/).filter(Boolean).length;
     return Math.max(1, Math.ceil(words / 200));
 }
 
@@ -112,7 +152,9 @@ function timeAgo(iso: string) {
 export function FeaturedCard({ post, index }: { post: Post; index: number }) {
     const authorName = post.profiles?.username || post.authorName || 'Anonym';
     const authorInfo = getCardAuthorDisplay(authorName, post.coAuthors);
-    const summary = post.excerpt ? (post.excerpt.length > 180 ? post.excerpt.slice(0, 180) + '…' : post.excerpt) : excerpt(post.content, 180);
+    const summary = post.excerpt
+        ? stripMarkdown(post.excerpt).slice(0, 180) + (stripMarkdown(post.excerpt).length > 180 ? '…' : '')
+        : excerpt(post.content, 180);
     return (
         <div className={`rounded-3xl ${index >= 3 ? 'article-card-deferred' : ''}`}>
             <Link
@@ -155,6 +197,14 @@ export function FeaturedCard({ post, index }: { post: Post; index: number }) {
                             </span>
                         )}
                     </div>
+                    {post.replyTo && (
+                        <p className="flex items-center gap-1.5 text-xs text-ink-400 mb-2 truncate">
+                            <CornerDownRight className="w-3.5 h-3.5 shrink-0 text-ink-300" />
+                            <span className="truncate">
+                                {getStancePrefix(post.replyTo.stance)} «{post.replyTo.title}»
+                            </span>
+                        </p>
+                    )}
                     <h2 className="font-display text-xl sm:text-3xl font-bold text-ink leading-snug mb-3 group-hover:text-fjord transition-colors duration-200">
                         {post.title}
                     </h2>
@@ -162,7 +212,7 @@ export function FeaturedCard({ post, index }: { post: Post; index: number }) {
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-3 sm:pt-4 border-t border-sand-dark/40">
                         <div className="flex items-center gap-2.5">
                             <Image
-                                src={post.profiles?.avatar_url || `https://api.dicebear.com/8.x/initials/svg?seed=${post.profiles?.username || 'anon'}&backgroundColor=5B89A8`}
+                                src={post.profiles?.avatar_url || `https://api.dicebear.com/8.x/initials/svg?seed=${encodeURIComponent(authorName)}&backgroundColor=5B89A8`}
                                 alt=""
                                 width={28}
                                 height={28}
@@ -170,9 +220,12 @@ export function FeaturedCard({ post, index }: { post: Post; index: number }) {
                                 unoptimized={!post.profiles?.avatar_url}
                             />
                             <div className="flex items-center gap-1.5 text-xs text-ink-300">
-                                <span className="font-medium text-ink-300 truncate max-w-[120px] sm:max-w-none" title={authorInfo.tooltip}>
-                                    {authorInfo.label}
-                                </span>
+                                <AuthorLink
+                                    authorId={post.authorId}
+                                    label={authorInfo.label}
+                                    tooltip={authorInfo.tooltip}
+                                    className="font-medium text-ink-300 truncate max-w-[120px] sm:max-w-none"
+                                />
                                 <span>·</span>
                                 <span>{timeAgo(post.created_at)}</span>
                             </div>
@@ -183,6 +236,11 @@ export function FeaturedCard({ post, index }: { post: Post; index: number }) {
                                     <Check className="w-3 h-3" />
                                     <span>Lisensierbar</span>
                                 </div>
+                            )}
+                            {Boolean(post.reply_count && post.reply_count > 0) && (
+                                <span className="flex items-center gap-1 text-ink-400 font-medium" title="Antall tilsvar og motinnlegg">
+                                    <CornerDownRight className="w-3 h-3" />{post.reply_count}
+                                </span>
                             )}
                             <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" />{post.view_count}</span>
                             <span className="flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" />{post.comment_count ?? 0}</span>
@@ -198,7 +256,9 @@ export function FeaturedCard({ post, index }: { post: Post; index: number }) {
 export function StandardCard({ post, index }: { post: Post; index: number }) {
     const authorName = post.profiles?.username || post.authorName || 'Anonym';
     const authorInfo = getCardAuthorDisplay(authorName, post.coAuthors);
-    const summary = post.excerpt ? (post.excerpt.length > 100 ? post.excerpt.slice(0, 100) + '…' : post.excerpt) : excerpt(post.content, 100);
+    const summary = post.excerpt
+        ? stripMarkdown(post.excerpt).slice(0, 100) + (stripMarkdown(post.excerpt).length > 100 ? '…' : '')
+        : excerpt(post.content, 100);
     const minutes = post.readTimeMinutes ?? readTime(post.content);
     return (
         <div className={`rounded-2xl ${index >= 3 ? 'article-card-deferred' : ''}`}>
@@ -235,14 +295,22 @@ export function StandardCard({ post, index }: { post: Post; index: number }) {
                         <CategoryBadge category={post.category} />
                         <span className="text-[10px] text-ink-300 font-medium">⏱️ {minutes} min</span>
                     </div>
+                    {post.replyTo && (
+                        <p className="flex items-center gap-1 text-[11px] text-ink-400 mb-1.5 truncate">
+                            <CornerDownRight className="w-3 h-3 shrink-0 text-ink-300" />
+                            <span className="truncate">
+                                {getStancePrefix(post.replyTo.stance)} «{post.replyTo.title}»
+                            </span>
+                        </p>
+                    )}
                     <h3 className="font-display text-lg font-bold text-ink leading-snug mb-2 group-hover:text-fjord transition-colors duration-200 line-clamp-2">
                         {post.title}
                     </h3>
                     <p className="text-ink-400 text-sm leading-relaxed mb-4 line-clamp-2">{summary}</p>
-                    <div className="flex items-center justify-between pt-3 border-t border-sand-dark/40">
-                        <div className="flex items-center gap-2 overflow-hidden">
+                    <div className="flex items-center justify-between pt-3 border-t border-sand-dark/40 gap-2">
+                        <div className="flex items-center gap-2 overflow-hidden min-w-0">
                             <Image
-                                src={post.profiles?.avatar_url || `https://api.dicebear.com/8.x/initials/svg?seed=${post.profiles?.username || 'anon'}&backgroundColor=5B89A8`}
+                                src={post.profiles?.avatar_url || `https://api.dicebear.com/8.x/initials/svg?seed=${encodeURIComponent(authorName)}&backgroundColor=5B89A8`}
                                 alt=""
                                 width={28}
                                 height={28}
@@ -250,14 +318,23 @@ export function StandardCard({ post, index }: { post: Post; index: number }) {
                                 unoptimized={!post.profiles?.avatar_url}
                             />
                             {post.allowLicensing && (
-                                <Check className="w-3.5 h-3.5 text-amber-600" />
+                                <Check className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                             )}
-                            <span className="text-xs text-ink-300 truncate" title={authorInfo.tooltip}>
-                                {authorInfo.label}
+                            <span className="text-xs text-ink-300 truncate">
+                                <AuthorLink
+                                    authorId={post.authorId}
+                                    label={authorInfo.label}
+                                    tooltip={authorInfo.tooltip}
+                                />
                                 {` · ${timeAgo(post.created_at)}`}
                             </span>
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-ink-300">
+                        <div className="flex items-center gap-2 text-xs text-ink-300 shrink-0">
+                            {Boolean(post.reply_count && post.reply_count > 0) && (
+                                <span className="flex items-center gap-0.5 text-ink-400 font-medium" title="Antall tilsvar">
+                                    <CornerDownRight className="w-3 h-3" />{post.reply_count}
+                                </span>
+                            )}
                             <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" />{post.view_count}</span>
                             <span className="flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" />{post.comment_count ?? 0}</span>
                         </div>

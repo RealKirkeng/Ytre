@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useRef, useCallback, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useRef, useCallback, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PenLine, Eye, ArrowLeft, Loader2, ImagePlus, X, Bold, Italic, Heading2, Quote, ChevronDown, Map, Users, Tag, BookOpen, Link2, Clock, Check, UserPlus, AlignLeft, AlignCenter, AlignRight, Maximize2, ImageIcon } from 'lucide-react';
+import { PenLine, Eye, ArrowLeft, Loader2, ImagePlus, X, Bold, Italic, Heading2, Quote, ChevronDown, Map, Users, Tag, BookOpen, Link2, Clock, Check, UserPlus, AlignLeft, AlignCenter, AlignRight, Maximize2, ImageIcon, CornerDownRight } from 'lucide-react';
 import { NorwayMap, GeoFeature, GeoMode } from '@/components/NorwayMap';
 import { ArticleInlineImage } from '@/components/ArticleInlineImage';
 import { compressImageFile } from '@/lib/image-utils';
@@ -773,13 +773,26 @@ function renderBody(text: string) {
     });
 }
 
+type ReplyStance = 'motinnlegg' | 'tilsvar' | 'stotte';
+interface ReplyTarget {
+    postId: string;
+    slug: string;
+    title: string;
+    authorName: string;
+    category?: string;
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
-export default function SkrivPage() {
+function SkrivPageContent() {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const svarSlug = searchParams.get('svar');
+    const draftKey = svarSlug ? `ytre_draft_reply_${svarSlug}` : 'ytre_draft_v1';
     const { user } = useAuth();
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const editorRef = useRef<HTMLDivElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    const draftLoadedRef = useRef(false);
 
     const [title, setTitle] = useState('');
     const [subtitle, setSubtitle] = useState('');
@@ -809,9 +822,124 @@ export default function SkrivPage() {
     const [allowLicensing, setAllowLicensing] = useState(false);
     const [showModal, setShowModal] = useState(false);
 
+    // Rebuttal / tilsvar state
+    const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+    const [replyStance, setReplyStance] = useState<ReplyStance>('tilsvar');
+
+    // Draft autosave indicator
+    const [draftRestored, setDraftRestored] = useState(false);
+    const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+
     const showToast = (msg: string, type: ToastType) => {
         setToast({ message: msg, type });
         setTimeout(() => setToast(null), 4000);
+    };
+
+    // Fetch rebuttal target if ?svar=<slug> is present
+    useEffect(() => {
+        if (!svarSlug) return;
+        let active = true;
+        fetch(`/api/posts/lookup?slug=${encodeURIComponent(svarSlug)}`)
+            .then(r => (r.ok ? r.json() : null))
+            .then(data => {
+                if (!active || !data?.slug) return;
+                setReplyTarget({
+                    postId: data.id,
+                    slug: data.slug,
+                    title: data.title,
+                    authorName: data.authorName || 'Anonym',
+                    category: data.category,
+                });
+                setCategory(prev => prev || data.category || '');
+            })
+            .catch(() => {});
+        return () => { active = false; };
+    }, [svarSlug]);
+
+    // Restore saved draft from localStorage once on mount
+    useEffect(() => {
+        if (draftLoadedRef.current) return;
+        draftLoadedRef.current = true;
+        try {
+            const raw = localStorage.getItem(draftKey);
+            if (!raw) return;
+            const saved = JSON.parse(raw);
+            const hasContent = Boolean(saved?.title || saved?.subtitle || saved?.content);
+            if (!hasContent) return;
+            if (typeof saved.title === 'string') setTitle(saved.title);
+            if (typeof saved.subtitle === 'string') setSubtitle(saved.subtitle);
+            if (typeof saved.content === 'string') {
+                setContent(saved.content);
+                if (editorRef.current) {
+                    editorRef.current.innerHTML = contentToHtml(saved.content);
+                }
+            }
+            if (typeof saved.category === 'string') setCategory(saved.category);
+            if (Array.isArray(saved.regions)) setRegions(saved.regions);
+            if (Array.isArray(saved.audience)) setAudience(saved.audience);
+            if (typeof saved.angle === 'string') setAngle(saved.angle);
+            if (typeof saved.readingLevel === 'string') setReadingLevel(saved.readingLevel);
+            if (Array.isArray(saved.sources)) setSources(saved.sources);
+            if (typeof saved.organization === 'string') setOrganization(saved.organization);
+            if (typeof saved.position === 'string') setPosition(saved.position);
+            if (typeof saved.orgLevel === 'string') setOrgLevel(saved.orgLevel);
+            if (Array.isArray(saved.coAuthors)) setCoAuthors(saved.coAuthors);
+            if (typeof saved.allowLicensing === 'boolean') setAllowLicensing(saved.allowLicensing);
+            if (saved.replyStance === 'motinnlegg' || saved.replyStance === 'tilsvar' || saved.replyStance === 'stotte') {
+                setReplyStance(saved.replyStance);
+            }
+            setDraftRestored(true);
+        } catch {
+            // ignore corrupted draft
+        }
+    }, [draftKey]);
+
+    // Debounced auto-save to localStorage (excluding base64 images)
+    useEffect(() => {
+        if (!draftLoadedRef.current || submitted) return;
+        const hasAnything = Boolean(title.trim() || subtitle.trim() || content.trim());
+        if (!hasAnything) return;
+        const timer = setTimeout(() => {
+            try {
+                localStorage.setItem(draftKey, JSON.stringify({
+                    title, subtitle, content, category, regions, audience,
+                    angle, readingLevel, sources, organization, position,
+                    orgLevel, coAuthors, allowLicensing, replyStance,
+                    savedAt: new Date().toISOString(),
+                }));
+                const now = new Date();
+                setDraftSavedAt(now.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }));
+            } catch {
+                // ignore storage quota errors
+            }
+        }, 600);
+        return () => clearTimeout(timer);
+    }, [
+        draftKey, submitted, title, subtitle, content, category, regions, audience,
+        angle, readingLevel, sources, organization, position, orgLevel, coAuthors,
+        allowLicensing, replyStance,
+    ]);
+
+    const clearDraft = () => {
+        try { localStorage.removeItem(draftKey); } catch {}
+        setTitle('');
+        setSubtitle('');
+        setContent('');
+        if (editorRef.current) editorRef.current.innerHTML = '';
+        setCategory('');
+        setRegions([]);
+        setAudience([]);
+        setAngle('');
+        setReadingLevel('');
+        setSources([]);
+        setOrganization('');
+        setPosition('');
+        setOrgLevel('');
+        setCoAuthors([]);
+        setAllowLicensing(false);
+        setDraftRestored(false);
+        setDraftSavedAt(null);
+        showToast('Utkastet er tømt', 'success');
     };
 
     // Synchronize HTML into visual editor when entering visual mode
@@ -949,6 +1077,15 @@ export default function SkrivPage() {
                     orgLevel: orgLevel || undefined,
                     coAuthors: coAuthors.length ? coAuthors : undefined,
                     allowLicensing: allowLicensing,
+                    replyTo: replyTarget
+                        ? {
+                              postId: replyTarget.postId,
+                              slug: replyTarget.slug,
+                              title: replyTarget.title,
+                              authorName: replyTarget.authorName,
+                              stance: replyStance,
+                          }
+                        : undefined,
                 }),
             });
 
@@ -967,6 +1104,9 @@ export default function SkrivPage() {
                 throw new Error(json?.error || `Feil under publisering (status ${res.status}). Vennligst prøv igjen.`);
             }
 
+            try { localStorage.removeItem(draftKey); } catch {}
+            setDraftSavedAt(null);
+            setDraftRestored(false);
             setSubmitted(true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err: any) {
@@ -984,10 +1124,17 @@ export default function SkrivPage() {
             <div className="sticky top-[68px] z-40 border-b border-sand-dark/40 px-4 sm:px-8 py-3"
                 style={{ background: 'rgba(248,245,240,0.92)', backdropFilter: 'blur(16px)' }}>
                 <div className="max-w-3xl mx-auto flex items-center justify-between gap-4">
-                    <button onClick={() => router.back()}
-                        className="flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink transition-colors">
-                        <ArrowLeft className="w-4 h-4" /> Tilbake
-                    </button>
+                    <div className="flex items-center gap-3 min-w-0">
+                        <button onClick={() => router.back()}
+                            className="flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink transition-colors shrink-0">
+                            <ArrowLeft className="w-4 h-4" /> Tilbake
+                        </button>
+                        {draftSavedAt && !submitted && (
+                            <span className="hidden sm:inline text-xs text-ink-300 truncate">
+                                Utkast lagret kl. {draftSavedAt}
+                            </span>
+                        )}
+                    </div>
                     <div className="flex items-center gap-2">
                         <button onClick={() => setPreview(!preview)}
                             className={`flex items-center gap-1.5 text-sm px-4 py-2 rounded-xl border transition-all ${preview ? 'bg-sand-dark/40 border-sand-dark/60 text-ink' : 'border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
@@ -1007,6 +1154,62 @@ export default function SkrivPage() {
                     <SuccessScreen />
                 ) : !preview ? (
                     <div className="space-y-6">
+                        {draftRestored && (
+                            <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-white border border-sand-dark/40 text-xs text-ink-400 shadow-sm">
+                                <span>Utkastet ditt ble automatisk gjenopprettet.</span>
+                                <button
+                                    type="button"
+                                    onClick={clearDraft}
+                                    className="font-semibold text-red-600 hover:underline shrink-0"
+                                >
+                                    Tøm utkast
+                                </button>
+                            </div>
+                        )}
+
+                        {replyTarget && (
+                            <div className="bg-white rounded-2xl border border-sand-dark/40 p-4 sm:p-5 shadow-card space-y-3">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <p className="text-[11px] font-bold uppercase tracking-wider text-ink-300 flex items-center gap-1.5">
+                                            <CornerDownRight className="w-3.5 h-3.5" />
+                                            Svarer på artikkel
+                                        </p>
+                                        <p className="text-sm sm:text-base font-bold text-ink mt-1 truncate">
+                                            «{replyTarget.title}»
+                                        </p>
+                                        <p className="text-xs text-ink-300">av {replyTarget.authorName}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setReplyTarget(null)}
+                                        className="text-xs font-medium text-ink-300 hover:text-ink transition-colors shrink-0"
+                                    >
+                                        Fjern kobling
+                                    </button>
+                                </div>
+                                <div className="flex flex-wrap gap-2 pt-1">
+                                    {([
+                                        { id: 'motinnlegg', label: 'Motinnlegg' },
+                                        { id: 'tilsvar', label: 'Tilsvar' },
+                                        { id: 'stotte', label: 'Støttende' },
+                                    ] as const).map(opt => (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => setReplyStance(opt.id)}
+                                            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+                                                replyStance === opt.id
+                                                    ? 'btn-universal border-transparent shadow-sm'
+                                                    : 'bg-sand/60 border-sand-dark/40 text-ink-400 hover:text-ink'
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                         {/* Image upload */}
                         <div className="space-y-4">
                             {imagePreview ? (
@@ -1302,6 +1505,20 @@ export default function SkrivPage() {
                 onInsert={handleInsertInlineImage}
             />
         </div>
+    );
+}
+
+export default function SkrivPage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="min-h-screen bg-sand flex items-center justify-center">
+                    <Loader2 className="w-6 h-6 animate-spin text-ink-300" />
+                </div>
+            }
+        >
+            <SkrivPageContent />
+        </Suspense>
     );
 }
 

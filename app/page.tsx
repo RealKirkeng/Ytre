@@ -8,6 +8,8 @@ import { DiscoveryFilters } from '@/components/DiscoveryFilters';
 import { SortFilter } from '@/components/SortFilter';
 import { HomepageModulesCarousel } from '@/components/HomepageModulesCarousel';
 import { getInitialColumns } from '@/lib/viewport.server';
+import { MOCK_POSTS } from '@/lib/mock-posts';
+import { stripMarkdown } from '@/lib/text-utils';
 
 
 
@@ -30,12 +32,7 @@ const CATEGORIES = [
 ];
 
 function toCardPost(post: Post): Post {
-    const raw = post.content || '';
-    const cleaned = raw
-        .replace(/:::image:\{[\s\S]*?\}:::/g, ' ')
-        .replace(/^##+ .*/gm, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+    const cleaned = stripMarkdown(post.content || '');
     const words = cleaned.split(/\s+/).filter(Boolean).length;
     return {
         ...post,
@@ -236,14 +233,3 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </main>
     );
 }
-
-const MOCK_POSTS: Post[] = [
-    { id: '1', title: 'Er karakterer egentlig rettferdige?', slug: 'er-karakterer-rettferdige', content: 'Karaktersystemet vårt er designet for å måle kunnskap...', category: 'school', created_at: '2026-02-25T14:00:00.000Z', flag_count: 0, view_count: 247, is_featured: true, image_url: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=800&q=80', profiles: { username: 'martine_e' }, comment_count: 14, regions: [{ level: 'fylke', id: 'oslo', name: 'Oslo' }] },
-    { id: '2', title: 'Ungdommens psykiske helse i sosiale mediers tid', slug: 'psykisk-helse-sosiale-medier', content: 'Vi bruker i snitt over 4 timer daglig...', category: 'mental_health', created_at: '2026-02-25T12:00:00.000Z', flag_count: 0, view_count: 189, is_featured: true, image_url: 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=800&q=80', profiles: { username: 'oskarl' }, comment_count: 28, regions: [{ level: 'fylke', id: 'viken', name: 'Viken' }] },
-    { id: '3', title: 'Bør stemmealderen senkes til 16?', slug: 'stemmealer-16', content: 'Flere land i Europa har allerede senket stemmealderen...', category: 'politics', created_at: '2026-02-25T10:00:00.000Z', flag_count: 0, view_count: 134, is_featured: false, image_url: 'https://images.unsplash.com/photo-1540910419892-4a36d2c3266c?w=800&q=80', profiles: { username: 'sofiak' }, comment_count: 42, regions: [{ level: 'fylke', id: 'oslo', name: 'Oslo' }] },
-    { id: '4', title: 'Klimaangst: en rasjonell respons?', slug: 'klimaangst-rasjonell', content: 'Stadig flere unge rapporterer om klimaangst...', category: 'society', created_at: '2026-02-25T08:00:00.000Z', flag_count: 0, view_count: 98, is_featured: false, image_url: 'https://images.unsplash.com/photo-1569163139599-0f4517e36f51?w=800&q=80', profiles: { username: 'erikb' }, comment_count: 9, regions: [{ level: 'fylke', id: 'innlandet', name: 'Innlandet' }] },
-    { id: '5', title: 'Leksefri skole – drøm eller virkelighet?', slug: 'leksefri-skole', content: 'Færre lekser er vedtatt i flere kommuner...', category: 'school', created_at: '2026-02-25T06:00:00.000Z', flag_count: 0, view_count: 71, is_featured: false, profiles: { username: 'lindam' }, comment_count: 7, regions: [{ level: 'fylke', id: 'vestland', name: 'Vestland' }] },
-    { id: '6', title: 'Gen Z og politisk apati – myte eller realitet?', slug: 'gen-z-politisk-apati', content: 'Valgdeltakelsen blant unge er lavere enn...', category: 'politics', created_at: '2026-02-25T04:00:00.000Z', flag_count: 0, view_count: 155, is_featured: false, profiles: { username: 'akselh' }, comment_count: 17, regions: [{ level: 'fylke', id: 'agder', name: 'Agder' }] },
-    { id: '7', title: 'Ensomhet blant menn: et tabu vi ikke snakker om', slug: 'ensomhet-menn-tabu', content: 'Statistikk viser at menn i alle aldre er mer ensomme...', category: 'mental_health', created_at: '2026-02-25T02:00:00.000Z', flag_count: 0, view_count: 213, is_featured: false, profiles: { username: 'tobiasr' }, comment_count: 33, regions: [{ level: 'fylke', id: 'rogaland', name: 'Rogaland' }] },
-    { id: '8', title: 'Influencer-kulturen og kropp: hvem har ansvar?', slug: 'influencer-kropp-ansvar', content: 'Når influencere med millioner av følgere...', category: 'society', created_at: '2026-02-25T00:00:00.000Z', flag_count: 0, view_count: 89, is_featured: false, profiles: { username: 'idah' }, comment_count: 5, regions: [{ level: 'fylke', id: 'troms_finnmark', name: 'Troms og Finnmark' }] },
-];

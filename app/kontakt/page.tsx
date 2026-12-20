@@ -40,11 +40,30 @@ export default function KontaktPage() {
         if (message.length < 10) { showToast('Meldingen er for kort', 'error'); return; }
 
         setLoading(true);
-        // Simulate API call (replace with real endpoint)
-        await new Promise((r) => setTimeout(r, 1200));
-        setLoading(false);
-        setName(''); setEmail(''); setMessage('');
-        showToast('Meldingen er sendt! Vi svarer innen 24 timer. 📬', 'success');
+        try {
+            const res = await fetch('/api/contact', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: name.trim(),
+                    email: email.trim(),
+                    message: message.trim(),
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showToast(data.error || 'Kunne ikke sende meldingen. Prøv igjen.', 'error');
+            } else {
+                setName('');
+                setEmail('');
+                setMessage('');
+                showToast('Meldingen er sendt! Vi svarer innen 24 timer. 📬', 'success');
+            }
+        } catch {
+            showToast('Nettverksfeil. Sjekk tilkoblingen og prøv igjen.', 'error');
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (

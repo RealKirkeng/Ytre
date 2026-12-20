@@ -46,10 +46,12 @@ export default function LoginPage() {
                     <p className="text-ink-400 text-sm">Velkommen tilbake til Ytre</p>
                 </div>
 
-                {/* Test account hint */}
-                <div className="bg-fjord/5 border border-fjord/20 rounded-2xl p-3 mb-5 text-xs text-fjord-dark text-center">
-                    🔑 Testkonto: <strong>test@test.no</strong> / passord: <strong>test</strong>
-                </div>
+                {/* Test account hint (dev or explicit flag only) */}
+                {(process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_TEST_HINT === 'true') && (
+                    <div className="bg-fjord/5 border border-fjord/20 rounded-2xl p-3 mb-5 text-xs text-fjord-dark text-center">
+                        🔑 Testkonto: <strong>test@test.no</strong> / passord: <strong>test</strong>
+                    </div>
+                )}
 
                 <div className="bg-white rounded-2xl sm:rounded-3xl border border-sand-dark/40 p-6 sm:p-8"
                     style={{ boxShadow: '0 4px 24px rgba(26,22,18,0.07)' }}>

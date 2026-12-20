@@ -57,4 +57,15 @@ declare module 'lucide-react' {
     export const Maximize2: Icon;
     export const Code2: Icon;
     export const ImageIcon: Icon;
+    export const CornerDownRight: Icon;
+    export const Building2: Icon;
+    export const Globe: Icon;
+    export const Calendar: Icon;
+    export const Bell: Icon;
+    export const XCircle: Icon;
+    export const Archive: Icon;
+    export const CheckCheck: Icon;
+    export const Share2: Icon;
+    export const Trash2: Icon;
+    export const Reply: Icon;
 }

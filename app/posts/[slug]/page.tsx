@@ -1,10 +1,12 @@
-import { getPostBySlug, getEnrichedPostBySlug, syncStoreFromKV } from '@/lib/local-store.server';
+import { getPostBySlug, getEnrichedPostBySlug, getRepliesForPost, syncStoreFromKV } from '@/lib/local-store.server';
 import { getSession } from '@/lib/local-auth.server';
+import { getMockPostBySlug } from '@/lib/mock-posts';
+import { stripMarkdown } from '@/lib/text-utils';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowLeft, Clock, Eye } from 'lucide-react';
+import { ArrowLeft, Clock, Eye, CornerDownRight, PenLine } from 'lucide-react';
 import { CommentSection } from '@/components/CommentSection';
 import {
     CATEGORY_LABEL,
@@ -19,6 +21,7 @@ import ReactionPanel from '@/components/ReactionPanel';
 import { ReadingProgress } from '@/components/ReadingProgress';
 import { ArticleInlineImage } from '@/components/ArticleInlineImage';
 import { ReportButton } from '@/components/ReportButton';
+import { ShareButton } from '@/components/ShareButton';
 
 function formatAuthors(author: string, coAuthors?: string[]): string {
     if (!coAuthors || coAuthors.length === 0) return author;
@@ -28,65 +31,15 @@ function formatAuthors(author: string, coAuthors?: string[]): string {
     return `Av ${all.slice(0, -1).join(', ')} og ${all[all.length - 1]}`;
 }
 
-// ── Mock posts as fallback for the demo slugs ─────────────────────────────────
-const MOCK_MAP: Record<string, any> = {
-    'er-karakterer-rettferdige': {
-        id: '1', title: 'Er karakterer egentlig rettferdige?', slug: 'er-karakterer-rettferdige',
-        category: 'school', createdAt: new Date(Date.now() - 7200000).toISOString(),
-        flag_count: 0, view_count: 247, is_featured: true,
-        image_url: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=1200&q=85',
-        authorName: 'martine_e',
-        content: `Karaktersystemet vårt er designet for å måle kunnskap, men gjør det egentlig det? Mange elever opplever at karakterer er mer et mål på memoreringsevne enn faktisk forståelse.
-
-I en verden der kreativitet og kritisk tenkning stadig blir viktigere, bør vi spørre oss: er tallkarakterer utdatert?
-
-Studier viser at karakterpress fører til økt stress og angst blant unge. Saken er satt på dagsorden av flere skolepolitikere, men lite har endret seg de siste ti årene.
-
-## Hva sier forskningen?
-
-Forskning på alternativ vurdering viser lovende resultater. Skoler som har innført mappevurdering rapporterer om mer engasjerte elever og bedre læringsutbytte på lengre sikt.
-
-## Hva kan vi gjøre?
-
-Det handler ikke nødvendigvis om å fjerne karakterer helt, men om å supplere dem med mer meningsfull tilbakemelding.`,
-    },
-    'psykisk-helse-sosiale-medier': {
-        id: '2', title: 'Ungdommens psykiske helse i sosiale mediers tid', slug: 'psykisk-helse-sosiale-medier',
-        category: 'mental_health', createdAt: new Date(Date.now() - 18000000).toISOString(),
-        flag_count: 0, view_count: 189, is_featured: true,
-        image_url: 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=1200&q=85',
-        authorName: 'oskarl',
-        content: `Vi bruker i snitt over 4 timer daglig på sosiale medier. Hva gjør dette med psyken vår?
-
-Forskning peker på sammenhenger mellom høyt forbruk av Instagram og TikTok og økt risiko for depresjon og angst.
-
-## Den doble naturen
-
-Sosiale medier er verken godt eller vondt i seg selv. Det handler om hvordan vi bruker dem.
-
-## Hva trenger vi?
-
-Digital kompetanse bør inn i skolen på lik linje med lesing og skriving.`,
-    },
-    'stemmealer-16': {
-        id: '3', title: 'Bør stemmealderen senkes til 16?', slug: 'stemmealer-16',
-        category: 'politics', createdAt: new Date(Date.now() - 28800000).toISOString(),
-        flag_count: 0, view_count: 134, is_featured: false,
-        image_url: 'https://images.unsplash.com/photo-1540910419892-4a36d2c3266c?w=1200&q=85',
-        authorName: 'sofiak',
-        content: `Flere land i Europa har allerede senket stemmealderen til 16. Østerrike og Skottland er blant de fremste eksemplene.
-
-16-åringer kan ta sertifikat, jobbe og betale skatt. De rammes av politiske beslutninger i årtier framover.
-
-## Argumentene for
-
-Unge velgere viser seg å ha høyere valgdeltakelse enn eldre debutanter.
-
-## Argumentene mot
-
-Modenheten varierer. Hjernen er ikke ferdig utviklet.`,
-    },
-};
+function getStanceMeta(stance?: 'motinnlegg' | 'tilsvar' | 'stotte') {
+    if (stance === 'motinnlegg') {
+        return { label: 'Motinnlegg', badge: 'bg-rose-50 text-rose-700 border-rose-200' };
+    }
+    if (stance === 'stotte') {
+        return { label: 'Støttende innlegg', badge: 'bg-green-50 text-green-700 border-green-200' };
+    }
+    return { label: 'Tilsvar', badge: 'bg-sand text-ink-500 border-sand-dark/60' };
+}
 
 interface PageProps { params: Promise<{ slug: string }> }
 
@@ -95,9 +48,30 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     await syncStoreFromKV();
     const session = await getSession();
     const local = getPostBySlug(slug, Boolean(session?.isAdmin));
-    const post = local || MOCK_MAP[slug];
+    const post = local || getMockPostBySlug(slug);
     if (!post) return { title: 'Artikkel ikke funnet — Ytre' };
-    return { title: `${post.title} — Ytre`, description: post.content.slice(0, 150) };
+
+    const cleanedDesc = stripMarkdown(post.content || '').slice(0, 155);
+    const hasHttpImage = Boolean(post.image_url && /^https?:\/\//i.test(post.image_url));
+
+    return {
+        title: `${post.title} — Ytre`,
+        description: cleanedDesc,
+        openGraph: {
+            type: 'article',
+            title: post.title,
+            description: cleanedDesc,
+            url: `/posts/${post.slug}`,
+            siteName: 'Ytre',
+            ...(hasHttpImage ? { images: [{ url: post.image_url!, alt: post.title }] } : {}),
+        },
+        twitter: {
+            card: hasHttpImage ? 'summary_large_image' : 'summary',
+            title: post.title,
+            description: cleanedDesc,
+            ...(hasHttpImage ? { images: [post.image_url!] } : {}),
+        },
+    };
 }
 
 // Render markdown-like paragraphs with bold/italic and inline image support
@@ -138,20 +112,24 @@ export default async function PostPage({ params }: PageProps) {
         }
     }
 
-    const mockPost = MOCK_MAP[slug];
-    const post = enrichedLocal || (mockPost ? {
+    const mockPost = getMockPostBySlug(slug);
+    const post: any = enrichedLocal || (mockPost ? {
         ...mockPost,
-        created_at: mockPost.created_at || mockPost.createdAt || new Date().toISOString(),
-        profiles: mockPost.profiles || { username: mockPost.authorName || 'Anonym' }
+        status: 'published',
+        created_at: mockPost.created_at || new Date().toISOString(),
+        profiles: mockPost.profiles || { username: mockPost.authorName || 'Anonym' },
     } : null);
 
     if (!post) notFound();
 
-    const paragraphs = post.content.split('\n\n').filter(Boolean);
+    const replies = getRepliesForPost(post.id, post.slug);
     const dateStr = new Date(post.created_at).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' });
     const isBase64 = post.image_url?.startsWith('data:');
-    const wordCount = post.content.replace(/\n/g, ' ').split(/\s+/).filter(Boolean).length;
+    const wordCount = stripMarkdown(post.content || '').split(/\s+/).filter(Boolean).length;
     const readingMinutes = Math.max(1, Math.ceil(wordCount / 200));
+    const authorDisplayName = post.profiles?.username || post.authorName || 'Anonym';
+    const authorHref = `/skribent/${encodeURIComponent(post.authorId || authorDisplayName)}`;
+    const replyTargetStance = post.replyTo ? getStanceMeta(post.replyTo.stance) : null;
 
     return (
         <div className="min-h-screen px-4 sm:px-6 lg:px-8 py-6 sm:py-10 max-w-[72ch] mx-auto">
@@ -163,16 +141,16 @@ export default async function PostPage({ params }: PageProps) {
 
             {post.status === 'pending' && (
                 <div className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-                    <div className="flex items-center gap-2.5 text-sm font-medium">
-                        <span className="text-xl">⏳</span>
+                    <div className="flex items-start gap-2.5 text-sm">
+                        <span className="text-base mt-0.5">⏳</span>
                         <div>
-                            <span className="font-semibold block sm:inline mr-1">Venter på godkjenning:</span>
-                            <span>Dette innlegget er under redaksjonell vurdering og er kun synlig for deg og redaksjonen.</span>
+                            <p className="font-bold">Forhåndsvisning — Avventer godkjenning</p>
+                            <p className="text-xs opacity-90 mt-0.5">Denne artikkelen er ikke publisert ennå og er kun synlig for deg og redaksjonen.</p>
                         </div>
                     </div>
                     {session?.isAdmin && (
                         <Link href="/admin" className="inline-flex items-center justify-center text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500 text-white hover:bg-amber-600 transition-all shadow-sm shrink-0">
-                            Gå til Admin for å godkjenne →
+                            Gå til admin →
                         </Link>
                     )}
                 </div>
@@ -180,16 +158,16 @@ export default async function PostPage({ params }: PageProps) {
 
             {post.status === 'unlisted' && (
                 <div className="mb-6 p-4 rounded-2xl bg-slate-500/10 border border-slate-500/30 text-slate-900 dark:text-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-                    <div className="flex items-center gap-2.5 text-sm font-medium">
-                        <span className="text-xl">📦</span>
+                    <div className="flex items-start gap-2.5 text-sm">
+                        <span className="text-base mt-0.5">📦</span>
                         <div>
-                            <span className="font-semibold block sm:inline mr-1">Avpublisert (de-listet):</span>
-                            <span>Dette innlegget vises ikke lenger på forsiden og er kun synlig for deg og redaksjonen.</span>
+                            <p className="font-bold">Avpublisert (De-listet)</p>
+                            <p className="text-xs opacity-90 mt-0.5">Denne artikkelen er skjult fra forsiden og er kun synlig for deg og redaksjonen.</p>
                         </div>
                     </div>
                     {session?.isAdmin && (
                         <Link href="/admin" className="inline-flex items-center justify-center text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-700 text-white hover:bg-slate-800 transition-all shadow-sm shrink-0">
-                            Åpne i Admin →
+                            Gå til admin →
                         </Link>
                     )}
                 </div>
@@ -197,11 +175,11 @@ export default async function PostPage({ params }: PageProps) {
 
             {post.status === 'draft' && (
                 <div className="mb-6 p-4 rounded-2xl bg-fjord/10 border border-fjord/30 text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-                    <div className="flex items-center gap-2.5 text-sm font-medium">
-                        <span className="text-xl">📝</span>
+                    <div className="flex items-start gap-2.5 text-sm">
+                        <span className="text-base mt-0.5">📝</span>
                         <div>
-                            <span className="font-semibold block sm:inline mr-1">Utkast:</span>
-                            <span>Dette innlegget er lagret som utkast og er ikke publisert ennå.</span>
+                            <p className="font-bold">Utkast</p>
+                            <p className="text-xs opacity-90 mt-0.5">Dette innlegget er lagret som utkast og er ikke synlig for andre.</p>
                         </div>
                     </div>
                 </div>
@@ -209,23 +187,46 @@ export default async function PostPage({ params }: PageProps) {
 
             {post.status === 'rejected' && (
                 <div className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-900 dark:text-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-                    <div className="flex items-center gap-2.5 text-sm font-medium">
-                        <span className="text-xl">⛔</span>
+                    <div className="flex items-start gap-2.5 text-sm">
+                        <span className="text-base mt-0.5">❌</span>
                         <div>
-                            <span className="font-semibold block sm:inline mr-1">Avvist / tatt ned:</span>
-                            <span>Dette innlegget er ikke synlig for publikum.</span>
+                            <p className="font-bold">Avvist artikkel</p>
+                            <p className="text-xs opacity-90 mt-0.5">Denne artikkelen ble avvist av redaksjonen og vises ikke offentlig.</p>
                         </div>
                     </div>
                     {session?.isAdmin && (
                         <Link href="/admin" className="inline-flex items-center justify-center text-xs font-semibold px-3 py-1.5 rounded-xl bg-red-600 text-white hover:bg-red-700 transition-all shadow-sm shrink-0">
-                            Håndter i Admin →
+                            Gå til admin →
                         </Link>
                     )}
                 </div>
             )}
 
-            {/* 5-second view tracker — invisible, fires after reading */}
-            <ViewTracker postId={post.id} />
+            {post.status === 'published' && enrichedLocal && <ViewTracker postId={post.id} />}
+
+            {/* Debate context banner if this article is a rebuttal / tilsvar */}
+            {post.replyTo && replyTargetStance && (
+                <div className="mb-6 rounded-2xl border border-sand-dark/50 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-card">
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                            <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${replyTargetStance.badge}`}>
+                                <CornerDownRight className="w-3 h-3" />
+                                {replyTargetStance.label}
+                            </span>
+                            <span className="text-xs text-ink-300">av {post.replyTo.authorName}</span>
+                        </div>
+                        <p className="text-sm font-semibold text-ink truncate">
+                            Svar på «{post.replyTo.title}»
+                        </p>
+                    </div>
+                    <Link
+                        href={`/posts/${encodeURIComponent(post.replyTo.slug)}`}
+                        className="text-xs font-semibold text-fjord hover:underline whitespace-nowrap shrink-0"
+                    >
+                        Les opprinnelig innlegg →
+                    </Link>
+                </div>
+            )}
 
             <article>
                 {/* Hero image — base64 or URL */}
@@ -243,7 +244,6 @@ export default async function PostPage({ params }: PageProps) {
                 <header className="mb-6 sm:mb-10">
                     {/* Filter buttons on the article */}
                     <div className="flex flex-wrap items-center gap-2 mb-3 sm:mb-4">
-                        {/* Category liquid glass bubble */}
                         <Link
                             href={`/category/${CATEGORY_SLUG[post.category] || post.category}`}
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all duration-200 select-none bg-white/80 hover:bg-white text-ink hover:text-fjord border border-white/80 shadow-[0_2px_10px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.95)] hover:shadow-[0_4px_16px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,1)] hover:scale-[1.03] backdrop-blur-md"
@@ -259,7 +259,6 @@ export default async function PostPage({ params }: PageProps) {
                             <span className="leading-none">{CATEGORY_LABEL[post.category] || post.category}</span>
                         </Link>
 
-                        {/* Angle / Synsvinkel */}
                         {post.angle && (
                             <Link
                                 href={`/?angle=${encodeURIComponent(post.angle)}`}
@@ -270,7 +269,6 @@ export default async function PostPage({ params }: PageProps) {
                             </Link>
                         )}
 
-                        {/* Reading Level / Lesenivå */}
                         {post.readingLevel && (
                             <Link
                                 href={`/?level=${post.readingLevel}`}
@@ -281,7 +279,6 @@ export default async function PostPage({ params }: PageProps) {
                             </Link>
                         )}
 
-                        {/* Audience / Målgruppe */}
                         {post.audience && post.audience.length > 0 && post.audience.map((aud: string) => (
                             <Link
                                 key={aud}
@@ -293,7 +290,6 @@ export default async function PostPage({ params }: PageProps) {
                             </Link>
                         ))}
 
-                        {/* Org Level */}
                         {post.orgLevel && (
                             <Link
                                 href={`/?orgLevel=${post.orgLevel}`}
@@ -304,7 +300,6 @@ export default async function PostPage({ params }: PageProps) {
                             </Link>
                         )}
 
-                        {/* Regions */}
                         {post.regions && post.regions.length > 0 && post.regions.map((r: { id: string; name: string }) => (
                             <Link
                                 key={r.id}
@@ -316,7 +311,6 @@ export default async function PostPage({ params }: PageProps) {
                             </Link>
                         ))}
 
-                        {/* Licensable badge */}
                         {post.allowLicensing && (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber/15 border border-amber/30 text-[11px] font-bold text-amber-800">
                                 <span>✓ Lisensierbar</span>
@@ -332,7 +326,7 @@ export default async function PostPage({ params }: PageProps) {
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pb-5 sm:pb-8 border-b border-sand-dark/40">
-                        <div className="flex items-center gap-2.5">
+                        <Link href={authorHref} className="flex items-center gap-2.5 group">
                             {post.profiles?.avatar_url ? (
                                 <img
                                     src={post.profiles.avatar_url}
@@ -342,12 +336,12 @@ export default async function PostPage({ params }: PageProps) {
                             ) : (
                                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white text-xs sm:text-sm font-bold shrink-0 shadow-sm"
                                     style={{ backgroundColor: 'var(--btn-color)' }}>
-                                    {(post.profiles?.username || 'A')[0].toUpperCase()}
+                                    {authorDisplayName[0].toUpperCase()}
                                 </div>
                             )}
                             <div>
-                                <p className="text-sm font-semibold text-ink leading-none">
-                                    {formatAuthors(post.profiles?.username || post.authorName || 'Anonym', post.coAuthors)}
+                                <p className="text-sm font-semibold text-ink leading-none group-hover:underline">
+                                    {formatAuthors(authorDisplayName, post.coAuthors)}
                                     {post.organization && (
                                         <span className="text-fjord ml-1.5 font-bold italic opacity-85">
                                             · {post.position && `${post.position}, `}{post.organization}
@@ -360,10 +354,13 @@ export default async function PostPage({ params }: PageProps) {
                                     <span>⏱️ {readingMinutes} min</span>
                                 </p>
                             </div>
+                        </Link>
+                        <div className="flex items-center gap-2.5 ml-auto sm:ml-0">
+                            <span className="flex items-center gap-1 text-xs text-ink-300">
+                                <Eye className="w-3.5 h-3.5" />{post.view_count || 0} visninger
+                            </span>
+                            <ShareButton title={post.title} />
                         </div>
-                        <span className="flex items-center gap-1 text-xs text-ink-300 ml-auto sm:ml-0">
-                            <Eye className="w-3.5 h-3.5" />{post.view_count || 0} visninger
-                        </span>
                     </div>
                 </header>
 
@@ -383,9 +380,92 @@ export default async function PostPage({ params }: PageProps) {
                         postId={post.id}
                         postTitle={post.title}
                         postSlug={post.slug}
-                        postAuthorName={post.authorName}
+                        postAuthorName={authorDisplayName}
                     />
                 </div>
+
+                {/* Debate Thread / Tilsvar og motinnlegg */}
+                {post.status === 'published' && (
+                    <section className="mt-12 pt-8 border-t border-sand-dark/40">
+                        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                            <div>
+                                <h2 className="font-display text-xl font-bold text-ink flex items-center gap-2">
+                                    <CornerDownRight className="w-5 h-5 text-ink-400" />
+                                    Tilsvar og motinnlegg
+                                    {replies.length > 0 && (
+                                        <span className="text-sm font-normal text-ink-300">({replies.length})</span>
+                                    )}
+                                </h2>
+                                <p className="text-xs text-ink-300 mt-0.5">
+                                    Svar på dette innlegget med en egen kronikk som kobles rett i debatttråden.
+                                </p>
+                            </div>
+                            <Link
+                                href={`/skriv?svar=${encodeURIComponent(post.slug)}`}
+                                className="btn-universal inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold shadow-sm shrink-0"
+                            >
+                                <PenLine className="w-3.5 h-3.5" />
+                                Skriv tilsvar
+                            </Link>
+                        </div>
+
+                        {replies.length > 0 ? (
+                            <div className="border-l-2 border-sand-dark/50 pl-4 sm:pl-5 space-y-3">
+                                {replies.map(reply => {
+                                    const meta = getStanceMeta(reply.replyTo?.stance);
+                                    const replyExcerpt = stripMarkdown(reply.content || '').slice(0, 140);
+                                    const replyAuthor = reply.profiles?.username || reply.authorName || 'Anonym';
+                                    return (
+                                        <div
+                                            key={reply.id}
+                                            className="bg-white rounded-2xl border border-sand-dark/40 p-4 sm:p-5 shadow-card"
+                                        >
+                                            <div className="flex flex-wrap items-center gap-2 mb-2">
+                                                <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${meta.badge}`}>
+                                                    {meta.label}
+                                                </span>
+                                                <Link
+                                                    href={`/skribent/${encodeURIComponent(reply.authorId || replyAuthor)}`}
+                                                    className="text-xs font-semibold text-ink-400 hover:text-ink hover:underline"
+                                                >
+                                                    {replyAuthor}
+                                                </Link>
+                                                <span className="text-[11px] text-ink-300">
+                                                    · {new Date(reply.created_at).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                </span>
+                                            </div>
+                                            <Link href={`/posts/${reply.slug}`} className="group block">
+                                                <h3 className="font-display font-bold text-ink text-base sm:text-lg leading-snug group-hover:text-fjord transition-colors">
+                                                    {reply.title}
+                                                </h3>
+                                                {replyExcerpt && (
+                                                    <p className="text-xs sm:text-sm text-ink-400 mt-1 line-clamp-2 leading-relaxed">
+                                                        {replyExcerpt}{replyExcerpt.length >= 140 ? '…' : ''}
+                                                    </p>
+                                                )}
+                                                <span className="inline-block mt-2.5 text-xs font-semibold text-fjord group-hover:underline">
+                                                    Les hele tilsvaret →
+                                                </span>
+                                            </Link>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div className="bg-white/60 rounded-2xl border border-dashed border-sand-dark/60 p-5 text-center sm:text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <p className="text-xs sm:text-sm text-ink-400">
+                                    Har du et annet perspektiv eller vil utdype saken? Bli den første til å skrive et tilsvar.
+                                </p>
+                                <Link
+                                    href={`/skriv?svar=${encodeURIComponent(post.slug)}`}
+                                    className="text-xs font-semibold text-fjord hover:underline whitespace-nowrap shrink-0"
+                                >
+                                    Start debatttråd →
+                                </Link>
+                            </div>
+                        )}
+                    </section>
+                )}
 
                 <div className="mt-8 sm:mt-12">
                     <CommentSection postId={post.id} />

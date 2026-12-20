@@ -6,6 +6,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, UserPlus } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { NotificationBell } from '@/components/NotificationBell';
 
 const glass: React.CSSProperties = {
     background: 'rgba(255,255,255,0.70)',
@@ -33,6 +34,7 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
     const hasTypedSearchRef = useRef(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
+    const [notifOpen, setNotifOpen] = useState(false);
     const [settings, setSettings] = useState<{ isVideoFeatureEnabled: boolean } | null>(
         initialVideoEnabled !== undefined
             ? { isVideoFeatureEnabled: initialVideoEnabled }
@@ -69,20 +71,22 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
 
     // Close dropdowns when clicking outside
     useEffect(() => {
-        if (!menuOpen && !profileOpen) return;
+        if (!menuOpen && !profileOpen && !notifOpen) return;
         const handler = (e: MouseEvent) => {
             const target = e.target as HTMLElement;
             if (menuOpen && !target.closest('.menu-dropdown-container')) setMenuOpen(false);
             if (profileOpen && !target.closest('.profile-dropdown-container')) setProfileOpen(false);
+            if (notifOpen && !target.closest('.notif-dropdown-container')) setNotifOpen(false);
         };
         document.addEventListener('mousedown', handler);
         return () => document.removeEventListener('mousedown', handler);
-    }, [menuOpen, profileOpen]);
+    }, [menuOpen, profileOpen, notifOpen]);
 
     // Close menus when route changes
     useEffect(() => {
         setMenuOpen(false);
         setProfileOpen(false);
+        setNotifOpen(false);
     }, [pathname]);
 
     // Real-time search with debounce (only navigates once user has actually typed)
@@ -240,11 +244,29 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
 
                     <div className="flex-1" />
 
+                    {/* ── Notifications & Profile ── */}
+                    {user && (
+                        <NotificationBell
+                            surface={surface}
+                            open={notifOpen}
+                            onToggle={() => {
+                                setNotifOpen(prev => !prev);
+                                setProfileOpen(false);
+                                setMenuOpen(false);
+                            }}
+                            onClose={() => setNotifOpen(false)}
+                        />
+                    )}
+
                     {/* ── Profile Bubble ── */}
                     <div className="relative profile-dropdown-container shrink-0">
                         <motion.button
                             type="button"
-                            onClick={() => setProfileOpen(prev => !prev)}
+                            onClick={() => {
+                                setProfileOpen(prev => !prev);
+                                setNotifOpen(false);
+                                setMenuOpen(false);
+                            }}
                             style={surface}
                             className="w-[42px] h-[42px] rounded-full flex items-center justify-center pointer-events-auto border border-sand-dark/30 shadow-sm cursor-pointer focus:outline-none"
                             whileHover={{ scale: 1.05 }}

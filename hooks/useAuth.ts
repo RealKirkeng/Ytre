@@ -10,6 +10,11 @@ export interface AuthUser {
     theme?: string;
     font?: 'default' | 'serif' | 'opensans' | 'hyperlegible' | 'comic';
     isAdmin: boolean;
+    bio?: string;
+    headline?: string;
+    location?: string;
+    organization?: string;
+    website?: string;
 }
 
 let cachedUser: AuthUser | null | undefined = undefined; // undefined = not yet fetched

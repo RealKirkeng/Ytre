@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, PenLine, Check, X, Loader2, Clock, Eye, Menu, MessageCircle, User } from 'lucide-react';
+import { ArrowLeft, PenLine, Check, X, Loader2, Clock, Menu, MessageCircle, User, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { CropModal } from '@/components/CropModal';
@@ -26,6 +26,8 @@ interface Post {
 interface Comment {
     id: string;
     postId: string;
+    postSlug?: string;
+    postTitle?: string;
     content: string;
     createdAt: string;
     authorName: string;
@@ -54,21 +56,43 @@ const THEMES = [
     { id: 'pride', label: 'Stolt', color: 'bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500' },
 ];
 
+type ProfileTab = 'posts' | 'comments' | 'public' | 'settings';
+
 function ProfilePageContent() {
-    const { user, loading: authLoading } = useAuth();
+    const { user, loading: authLoading, refreshUser } = useAuth();
     const router = useRouter();
     const searchParams = useSearchParams();
     const queryTab = searchParams.get('tab');
     const [posts, setPosts] = useState<Post[]>([]);
     const [myComments, setMyComments] = useState<Comment[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'posts' | 'comments' | 'settings'>(
-        queryTab === 'settings' ? 'settings' : (queryTab === 'comments' ? 'comments' : 'posts')
+    const [activeTab, setActiveTab] = useState<ProfileTab>(
+        queryTab === 'settings' ? 'settings' : queryTab === 'comments' ? 'comments' : queryTab === 'public' ? 'public' : 'posts'
     );
+
+    const [publicForm, setPublicForm] = useState({
+        headline: '',
+        bio: '',
+        location: '',
+        organization: '',
+        website: '',
+    });
+
+    useEffect(() => {
+        if (user) {
+            setPublicForm({
+                headline: user.headline || '',
+                bio: user.bio || '',
+                location: user.location || '',
+                organization: user.organization || '',
+                website: user.website || '',
+            });
+        }
+    }, [user]);
 
     useEffect(() => {
         const tab = searchParams.get('tab');
-        if (tab === 'settings' || tab === 'comments' || tab === 'posts') {
+        if (tab === 'settings' || tab === 'comments' || tab === 'posts' || tab === 'public') {
             setActiveTab(tab);
         }
     }, [searchParams]);
@@ -187,6 +211,29 @@ function ProfilePageContent() {
         } else showToast('Feil ved lagring.', true);
     };
 
+    const savePublicProfile = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSaving(true);
+        try {
+            const res = await fetch('/api/auth/profile', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(publicForm),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                showToast('Offentlig profil oppdatert!');
+                refreshUser();
+            } else {
+                showToast(data.error || 'Feil ved lagring.', true);
+            }
+        } catch {
+            showToast('Nettverksfeil ved lagring.', true);
+        } finally {
+            setSaving(false);
+        }
+    };
+
     if (authLoading) return (
         <div className="min-h-screen flex items-center justify-center">
             <Loader2 className="w-6 h-6 animate-spin text-ink-300" />
@@ -237,9 +284,17 @@ function ProfilePageContent() {
                         <div className="flex-1 min-w-0">
                             <h1 className="font-display text-xl sm:text-2xl font-bold text-ink truncate">{user.name}</h1>
                             <p className="text-xs sm:text-sm text-ink-400 mt-0.5 truncate">{user.email}</p>
-                            {user.isAdmin && (
-                                <span className="mt-1.5 inline-block text-[10px] sm:text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-semibold">ADMIN</span>
-                            )}
+                            <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                                {user.isAdmin && (
+                                    <span className="inline-block text-[10px] sm:text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-semibold">ADMIN</span>
+                                )}
+                                <Link
+                                    href={`/skribent/${encodeURIComponent(user.id)}`}
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-fjord hover:underline"
+                                >
+                                    Se offentlig profil <ExternalLink className="w-3 h-3" />
+                                </Link>
+                            </div>
                         </div>
 
                         {/* Desktop Stats */}
@@ -278,10 +333,10 @@ function ProfilePageContent() {
 
                 {/* Tabs */}
                 <div className="flex border-b border-sand-dark/30 mb-8 gap-4 sm:gap-8 overflow-x-auto no-scrollbar">
-                    {(['posts', 'comments', 'settings'] as const).map(t => (
+                    {(['posts', 'comments', 'public', 'settings'] as const).map(t => (
                         <button key={t} onClick={() => setActiveTab(t)}
                             className={`pb-3 sm:pb-4 text-xs sm:text-sm font-bold transition-all relative shrink-0 ${activeTab === t ? 'text-fjord' : 'text-ink-300 hover:text-ink-500'}`}>
-                            {t === 'posts' ? 'Mine innlegg' : t === 'comments' ? 'Mine kommentarer' : 'Innstillinger'}
+                            {t === 'posts' ? 'Mine innlegg' : t === 'comments' ? 'Mine kommentarer' : t === 'public' ? 'Offentlig profil' : 'Innstillinger'}
                             {activeTab === t && <motion.div layoutId="tab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-fjord" />}
                         </button>
                     ))}
@@ -418,15 +473,147 @@ function ProfilePageContent() {
                             <div className="space-y-3">
                                 {myComments.map(c => (
                                     <div key={c.id} className="bg-white rounded-2xl border border-sand-dark/30 p-4 shadow-sm">
+                                        {c.postTitle && (
+                                            <p className="text-xs font-semibold text-ink mb-1 truncate">
+                                                På «{c.postTitle}»
+                                            </p>
+                                        )}
                                         <p className="text-sm text-ink-500 mb-2 leading-relaxed italic">"{c.content}"</p>
                                         <div className="flex items-center justify-between text-[10px] text-ink-300 font-bold uppercase tracking-widest">
                                             <span>Kommentert {new Date(c.createdAt).toLocaleDateString('nb-NO')}</span>
-                                            <Link href={`/posts/${c.postId}`} className="text-fjord hover:underline">Se i tråd →</Link>
+                                            <Link href={`/posts/${c.postSlug || c.postId}`} className="text-fjord hover:underline">Se i tråd →</Link>
                                         </div>
                                     </div>
                                 ))}
                             </div>
                         )}
+                    </div>
+                )}
+
+                {activeTab === 'public' && (
+                    <div className="bg-white rounded-3xl border border-sand-dark/30 p-6 sm:p-8 shadow-sm space-y-6">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h2 className="font-display font-bold text-ink text-lg">Offentlig skribentprofil</h2>
+                                <p className="text-xs sm:text-sm text-ink-400 mt-0.5">
+                                    Dette vises på din offentlige profilside sammen med artiklene dine. E-posten din vises aldri offentlig.
+                                </p>
+                            </div>
+                            <Link
+                                href={`/skribent/${encodeURIComponent(user.id)}`}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-fjord hover:underline"
+                            >
+                                Åpne profilside <ExternalLink className="w-3.5 h-3.5" />
+                            </Link>
+                        </div>
+
+                        <form onSubmit={savePublicProfile} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-ink-400 mb-1.5">Kort tittel / rolle</label>
+                                <input
+                                    type="text"
+                                    value={publicForm.headline}
+                                    onChange={e => setPublicForm(f => ({ ...f, headline: e.target.value }))}
+                                    maxLength={80}
+                                    placeholder="F.eks. Student, ungdomsskribent eller lokalpolitiker"
+                                    className="input-nordic w-full text-sm"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-ink-400 mb-1.5">Bio</label>
+                                <textarea
+                                    value={publicForm.bio}
+                                    onChange={e => setPublicForm(f => ({ ...f, bio: e.target.value }))}
+                                    maxLength={300}
+                                    rows={4}
+                                    placeholder="Fortell kort hvem du er og hva du liker å skrive om…"
+                                    className="input-nordic w-full text-sm resize-none"
+                                />
+                                <p className="text-[11px] text-ink-300 mt-1 text-right">{publicForm.bio.length} / 300</p>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-ink-400 mb-1.5">Sted / fylke</label>
+                                    <input
+                                        type="text"
+                                        value={publicForm.location}
+                                        onChange={e => setPublicForm(f => ({ ...f, location: e.target.value }))}
+                                        maxLength={60}
+                                        placeholder="F.eks. Bergen"
+                                        className="input-nordic w-full text-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-ink-400 mb-1.5">Organisasjon / skole</label>
+                                    <input
+                                        type="text"
+                                        value={publicForm.organization}
+                                        onChange={e => setPublicForm(f => ({ ...f, organization: e.target.value }))}
+                                        maxLength={80}
+                                        placeholder="Valgfritt"
+                                        className="input-nordic w-full text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-ink-400 mb-1.5">Nettside / lenke (valgfritt)</label>
+                                <input
+                                    type="url"
+                                    value={publicForm.website}
+                                    onChange={e => setPublicForm(f => ({ ...f, website: e.target.value }))}
+                                    maxLength={200}
+                                    placeholder="https://…"
+                                    className="input-nordic w-full text-sm"
+                                />
+                            </div>
+
+                            {/* Compact live preview */}
+                            <div className="rounded-2xl bg-sand/40 border border-sand-dark/25 p-4">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-ink-300 mb-2">
+                                    Forhåndsvisning
+                                </p>
+                                <div className="flex items-start gap-3">
+                                    {user.avatarUrl ? (
+                                        <img src={user.avatarUrl} alt="" className="w-11 h-11 rounded-xl object-cover border border-sand-dark/40 shrink-0" />
+                                    ) : (
+                                        <div
+                                            className="w-11 h-11 rounded-xl flex items-center justify-center text-white text-base font-bold shrink-0"
+                                            style={{ backgroundColor: 'var(--btn-color)' }}
+                                        >
+                                            {user.name[0].toUpperCase()}
+                                        </div>
+                                    )}
+                                    <div className="min-w-0">
+                                        <p className="font-display font-bold text-ink text-sm truncate">{user.name}</p>
+                                        {publicForm.headline && (
+                                            <p className="text-xs font-medium text-fjord truncate">{publicForm.headline}</p>
+                                        )}
+                                        {publicForm.bio && (
+                                            <p className="text-xs text-ink-500 mt-1 line-clamp-2">{publicForm.bio}</p>
+                                        )}
+                                        {(publicForm.organization || publicForm.location) && (
+                                            <p className="text-[11px] text-ink-300 mt-1">
+                                                {[publicForm.organization, publicForm.location].filter(Boolean).join(' · ')}
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end pt-2">
+                                <button
+                                    type="submit"
+                                    disabled={saving}
+                                    className="btn-universal inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold shadow-sm disabled:opacity-60"
+                                >
+                                    {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                                    Lagre offentlig profil
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 )}
 

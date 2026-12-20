@@ -1,11 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { verifyToken } from '@/lib/local-auth.server';
-import { createPost, updatePost, deletePost, getPostById, getEnrichedPosts, syncStoreFromKV, syncPostsFromKV, flushStoreToKV } from '@/lib/local-store.server';
+import {
+    createPost,
+    updatePost,
+    deletePost,
+    getPostById,
+    getPostBySlug,
+    getEnrichedPosts,
+    syncStoreFromKV,
+    syncPostsFromKV,
+    flushStoreToKV,
+    type PostReplyTarget,
+    type ReplyStance,
+} from '@/lib/local-store.server';
 import { processBase64Image, processContentImages } from '@/lib/image-upload.server';
+import {
+    syncNotificationsFromKV,
+    createNotification,
+    flushNotificationsToKV,
+} from '@/lib/notifications-store.server';
 
 const VALID_STATUSES = ['published', 'pending', 'rejected', 'draft', 'unlisted'] as const;
 const AUTHOR_ALLOWED_STATUSES = ['unlisted', 'draft', 'pending'] as const;
+const VALID_STANCES: ReplyStance[] = ['motinnlegg', 'tilsvar', 'stotte'];
 
 export const runtime = 'nodejs';
 
@@ -16,6 +34,17 @@ function generateSlug(title: string): string {
         .replace(/[^a-z0-9\s-]/g, '')
         .replace(/\s+/g, '-').replace(/-+/g, '-').trim().slice(0, 80)
         + '-' + Math.random().toString(36).slice(2, 7);
+}
+
+function sanitizeReplyTo(raw: any): PostReplyTarget | undefined {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const postId = typeof raw.postId === 'string' ? raw.postId.trim() : '';
+    const slug = typeof raw.slug === 'string' ? raw.slug.trim() : '';
+    const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 140) : '';
+    const authorName = typeof raw.authorName === 'string' ? raw.authorName.trim().slice(0, 80) : 'Anonym';
+    if (!postId || !slug || !title) return undefined;
+    const stance: ReplyStance = VALID_STANCES.includes(raw.stance) ? raw.stance : 'tilsvar';
+    return { postId, slug, title, authorName, stance };
 }
 
 // GET — list posts (published) or author's own posts
@@ -60,7 +89,11 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Ugyldig data sendt til serveren.' }, { status: 400 });
         }
 
-        const { title, subtitle, content, category, image_url, regions, audience, angle, readingLevel, sources, imageCaption, photographer, organization, position, orgLevel, coAuthors, allowLicensing } = body;
+        const {
+            title, subtitle, content, category, image_url, regions, audience, angle,
+            readingLevel, sources, imageCaption, photographer, organization, position,
+            orgLevel, coAuthors, allowLicensing, replyTo,
+        } = body;
         if (!title?.trim()) return NextResponse.json({ error: 'Tittel er påkrevd.' }, { status: 400 });
         if (!content?.trim()) return NextResponse.json({ error: 'Innhold er påkrevd.' }, { status: 400 });
         if (!category) return NextResponse.json({ error: 'Kategori er påkrevd.' }, { status: 400 });
@@ -79,6 +112,8 @@ export async function POST(req: NextRequest) {
         } catch (err) {
             console.warn('[POST /api/posts] Could not process inline images on disk:', err);
         }
+
+        const cleanReplyTo = sanitizeReplyTo(replyTo);
 
         const post = createPost({
             slug: generateSlug(title),
@@ -99,6 +134,7 @@ export async function POST(req: NextRequest) {
             orgLevel: orgLevel || undefined,
             coAuthors: Array.isArray(coAuthors) && coAuthors.length > 0 ? coAuthors : undefined,
             allowLicensing: Boolean(allowLicensing),
+            replyTo: cleanReplyTo,
             status: 'pending',     // ← awaiting admin approval
             authorId: user.id,
             authorName: user.name,
@@ -149,6 +185,8 @@ export async function DELETE(req: NextRequest) {
         }
         revalidatePath('/');
         revalidatePath(`/posts/${post.slug}`);
+        revalidatePath(`/skribent/${post.authorId}`);
+        if (post.replyTo?.slug) revalidatePath(`/posts/${post.replyTo.slug}`);
         revalidatePath('/category/[slug]', 'page');
         return NextResponse.json({ ok: true });
     } catch {
@@ -175,16 +213,18 @@ export async function PATCH(req: NextRequest) {
             return NextResponse.json({ error: 'Ikke tilgang.' }, { status: 403 });
         }
 
+        const prevStatus = post.status;
+
         const updates: Record<string, any> = {};
         if (title !== undefined) updates.title = title.trim();
         if (content !== undefined) updates.content = await processContentImages(content.trim());
         if (category !== undefined) updates.category = category;
         if (subtitle !== undefined) updates.subtitle = subtitle.trim();
-        
+
         if (image_url !== undefined) {
             updates.image_url = await processBase64Image(image_url, 'post');
         }
-        
+
         if (regions !== undefined) updates.regions = regions;
         if (organization !== undefined) updates.organization = organization;
         if (position !== undefined) updates.position = position;
@@ -210,7 +250,7 @@ export async function PATCH(req: NextRequest) {
 
         const updated = updatePost(id, updates);
         if (!updated) return NextResponse.json({ error: 'Kunne ikke oppdatere.' }, { status: 500 });
-        
+
         const ok = await flushStoreToKV();
         if (!ok) {
             return NextResponse.json(
@@ -218,8 +258,75 @@ export async function PATCH(req: NextRequest) {
                 { status: 503 }
             );
         }
+
+        // Send in-app notifications on admin moderation transitions
+        if (user.isAdmin && updates.status && updates.status !== prevStatus) {
+            let shouldFlushNotifs = false;
+            await syncNotificationsFromKV(true);
+
+            if (updated.status === 'published') {
+                if (updated.authorId && updated.authorId !== user.id) {
+                    createNotification({
+                        userId: updated.authorId,
+                        type: 'post_published',
+                        title: 'Artikkelen din er publisert!',
+                        message: `«${updated.title}» er nå live på Ytre.`,
+                        href: `/posts/${updated.slug}`,
+                    });
+                    shouldFlushNotifs = true;
+                }
+                if (updated.replyTo?.slug) {
+                    const parent =
+                        (updated.replyTo.postId ? getPostById(updated.replyTo.postId) : null) ||
+                        getPostBySlug(updated.replyTo.slug, true);
+                    if (parent && parent.authorId && parent.authorId !== updated.authorId) {
+                        const stanceLabel =
+                            updated.replyTo.stance === 'motinnlegg'
+                                ? 'Nytt motinnlegg'
+                                : updated.replyTo.stance === 'stotte'
+                                ? 'Nytt støttende innlegg'
+                                : 'Nytt tilsvar';
+                        createNotification({
+                            userId: parent.authorId,
+                            type: 'rebuttal',
+                            title: `${stanceLabel} til saken din`,
+                            message: `${updated.authorName} svarte på «${parent.title}» med «${updated.title}».`,
+                            href: `/posts/${updated.slug}`,
+                            actorName: updated.authorName,
+                        });
+                        shouldFlushNotifs = true;
+                    }
+                    revalidatePath(`/posts/${updated.replyTo.slug}`);
+                }
+            } else if (updated.status === 'rejected' && updated.authorId && updated.authorId !== user.id) {
+                createNotification({
+                    userId: updated.authorId,
+                    type: 'post_rejected',
+                    title: 'Artikkelen ble ikke godkjent',
+                    message: `«${updated.title}» ble avvist av redaksjonen. Se din profil for mer informasjon.`,
+                    href: '/profil',
+                });
+                shouldFlushNotifs = true;
+            } else if (updated.status === 'unlisted' && updated.authorId && updated.authorId !== user.id) {
+                createNotification({
+                    userId: updated.authorId,
+                    type: 'post_unlisted',
+                    title: 'Artikkelen er avpublisert',
+                    message: `«${updated.title}» er midlertidig skjult fra forsiden.`,
+                    href: '/profil',
+                });
+                shouldFlushNotifs = true;
+            }
+
+            if (shouldFlushNotifs) {
+                await flushNotificationsToKV();
+            }
+        }
+
         revalidatePath('/');
         revalidatePath(`/posts/${updated.slug}`);
+        revalidatePath(`/skribent/${updated.authorId}`);
+        if (updated.replyTo?.slug) revalidatePath(`/posts/${updated.replyTo.slug}`);
         revalidatePath('/category/[slug]', 'page');
         return NextResponse.json(updated);
     } catch {

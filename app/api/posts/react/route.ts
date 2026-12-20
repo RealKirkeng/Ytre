@@ -1,8 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { updatePost, getPostBySlug, syncPostsFromKV, flushStoreToKV } from '@/lib/local-store.server';
 import { verifyToken } from '@/lib/local-auth.server';
+import {
+    syncNotificationsFromKV,
+    createNotification,
+    flushNotificationsToKV,
+} from '@/lib/notifications-store.server';
 
 export const runtime = 'nodejs';
+
+const REACTION_LABELS: Record<string, string> = {
+    veldig_bra: 'Veldig bra',
+    viktig: 'Viktig poeng',
+    uenig: 'Uenig',
+    støttes: 'Støttes',
+};
 
 export async function POST(req: NextRequest) {
     const token = req.cookies.get('auth-token')?.value;
@@ -36,6 +48,20 @@ export async function POST(req: NextRequest) {
         if (!updated) return NextResponse.json({ error: 'Kunne ikke oppdatere' }, { status: 500 });
 
         await flushStoreToKV();
+
+        if (!hasReacted && post.authorId && post.authorId !== user.id) {
+            await syncNotificationsFromKV(true);
+            createNotification({
+                userId: post.authorId,
+                type: 'reaction',
+                title: `${user.name} reagerte på artikkelen din`,
+                message: `«${REACTION_LABELS[type] || type}» på «${post.title}».`,
+                href: `/posts/${post.slug}`,
+                actorName: user.name,
+                dedupeKey: `react:${post.id}:${user.id}:${type}`,
+            });
+            await flushNotificationsToKV();
+        }
 
         return NextResponse.json({ success: true, reactions: newReactions });
     } catch {

@@ -5,8 +5,11 @@ export async function proxy(request: NextRequest) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
     const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
-    // Skip Supabase session handling if not yet configured
-    if (!supabaseUrl.startsWith('http')) {
+    // Skip Supabase session handling if not yet configured or no Supabase auth cookie exists
+    const hasSupabaseCookie = request.cookies
+        .getAll()
+        .some(c => c.name.startsWith('sb-') && c.name.includes('auth-token'));
+    if (!supabaseUrl.startsWith('http') || !hasSupabaseCookie) {
         return NextResponse.next();
     }
 

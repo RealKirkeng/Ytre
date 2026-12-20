@@ -24,6 +24,16 @@ export interface GeoRegion {
     name: string;
 }
 
+export type ReplyStance = 'motinnlegg' | 'tilsvar' | 'stotte';
+
+export interface PostReplyTarget {
+    postId: string;
+    slug: string;
+    title: string;
+    authorName: string;
+    stance?: ReplyStance;
+}
+
 export interface LocalPost {
     id: string;
     slug: string;
@@ -52,6 +62,7 @@ export interface LocalPost {
     orgLevel?: string;
     coAuthors?: string[];
     allowLicensing?: boolean;
+    replyTo?: PostReplyTarget;
     reactions?: Record<string, string[]>; // { reactionType: [userId1, userId2] }
 }
 
@@ -430,6 +441,7 @@ export function getPosts(category?: string, region?: string): LocalPost[] {
 export interface EnrichedPost extends Omit<LocalPost, 'createdAt'> {
     created_at: string;
     comment_count: number;
+    reply_count?: number;
     profiles: {
         username: string;
         avatar_url?: string;
@@ -458,6 +470,19 @@ export function getEnrichedPosts(filter?: {
         commentCountMap.set(c.postId, (commentCountMap.get(c.postId) || 0) + 1);
     }
 
+    const replyCountById = new Map<string, number>();
+    const replyCountBySlug = new Map<string, number>();
+    for (let i = 0; i < posts.length; i++) {
+        const p = posts[i];
+        if (p.status !== 'published' || !p.replyTo) continue;
+        if (p.replyTo.postId) {
+            replyCountById.set(p.replyTo.postId, (replyCountById.get(p.replyTo.postId) || 0) + 1);
+        }
+        if (p.replyTo.slug) {
+            replyCountBySlug.set(p.replyTo.slug, (replyCountBySlug.get(p.replyTo.slug) || 0) + 1);
+        }
+    }
+
     const result: EnrichedPost[] = [];
     for (let i = 0; i < posts.length; i++) {
         const p = posts[i];
@@ -467,6 +492,7 @@ export function getEnrichedPosts(filter?: {
         if (filter?.region && !p.regions?.some(r => r.id === filter.region || r.level === filter.region)) continue;
 
         const author = userMap.get(p.authorId);
+        const replyCount = Math.max(replyCountById.get(p.id) || 0, replyCountBySlug.get(p.slug) || 0);
         result.push({
             ...p,
             image_url: p.image_url || undefined,
@@ -476,10 +502,56 @@ export function getEnrichedPosts(filter?: {
                 avatar_url: author?.avatarUrl
             },
             comment_count: commentCountMap.get(p.id) || 0,
+            reply_count: replyCount,
         });
     }
 
     return result.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+}
+
+export function getRepliesForPost(postId: string, slug?: string): EnrichedPost[] {
+    const posts = getCachedPosts();
+    const comments = getCachedComments();
+    const users = getAllUsers();
+
+    const userMap = new Map<string, { username: string; avatarUrl?: string }>();
+    for (let i = 0; i < users.length; i++) {
+        const u = users[i];
+        userMap.set(u.id, { username: u.name, avatarUrl: u.avatarUrl });
+    }
+
+    const commentCountMap = new Map<string, number>();
+    for (let i = 0; i < comments.length; i++) {
+        const c = comments[i];
+        commentCountMap.set(c.postId, (commentCountMap.get(c.postId) || 0) + 1);
+    }
+
+    return posts
+        .filter(p => p.status === 'published' && p.replyTo && (p.replyTo.postId === postId || (slug && p.replyTo.slug === slug)))
+        .map(p => {
+            const author = userMap.get(p.authorId);
+            return {
+                ...p,
+                image_url: p.image_url || undefined,
+                created_at: p.createdAt,
+                profiles: {
+                    username: author?.username || p.authorName || 'Anonym',
+                    avatar_url: author?.avatarUrl,
+                },
+                comment_count: commentCountMap.get(p.id) || 0,
+            };
+        })
+        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+}
+
+export function getPostSlugMap(): Map<string, { slug: string; title: string }> {
+    const map = new Map<string, { slug: string; title: string }>();
+    const posts = getCachedPosts();
+    for (let i = 0; i < posts.length; i++) {
+        const p = posts[i];
+        map.set(p.id, { slug: p.slug, title: p.title });
+    }
+    return map;
 }
 
 export function getPostBySlug(slug: string, includeUnpublished = false): LocalPost | null {

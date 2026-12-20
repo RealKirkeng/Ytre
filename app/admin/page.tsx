@@ -6,6 +6,7 @@ import { PenLine, X, Check, Loader2, ArrowLeft, Clock, Eye } from 'lucide-react'
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminReportsModule, ReportItem } from '@/components/admin/AdminReportsModule';
+import { AdminMessagesModule, ContactMessageItem } from '@/components/admin/AdminMessagesModule';
 
 const CATEGORY_LABEL: Record<string, string> = {
     school: '📚 Skole', politics: '🗳️ Politikk', mental_health: '🧠 Psykisk helse',
@@ -19,7 +20,7 @@ interface Post {
     view_count: number; status: string;
 }
 
-type Tab = 'pending' | 'published' | 'unlisted' | 'rejected' | 'reports' | 'settings';
+type Tab = 'pending' | 'published' | 'unlisted' | 'rejected' | 'reports' | 'messages' | 'settings';
 
 export default function AdminPage() {
     const { user, loading: authLoading } = useAuth();
@@ -28,6 +29,7 @@ export default function AdminPage() {
     const [posts, setPosts] = useState<Post[]>([]);
     const [videos, setVideos] = useState<any[]>([]);
     const [reports, setReports] = useState<ReportItem[]>([]);
+    const [messages, setMessages] = useState<ContactMessageItem[]>([]);
     const [settings, setSettings] = useState<{ isVideoFeatureEnabled: boolean } | null>(null);
     const [loading, setLoading] = useState(true);
     const [editId, setEditId] = useState<string | null>(null);
@@ -41,16 +43,18 @@ export default function AdminPage() {
 
     const fetchPosts = async () => {
         setLoading(true);
-        const [postsRes, settingsRes, videosRes, reportsRes] = await Promise.all([
+        const [postsRes, settingsRes, videosRes, reportsRes, messagesRes] = await Promise.all([
             fetch('/api/posts/admin', { cache: 'no-store' }),
             fetch('/api/settings', { cache: 'no-store' }),
             fetch('/api/videos/admin', { cache: 'no-store' }),
             fetch('/api/reports', { cache: 'no-store' }),
+            fetch('/api/contact', { cache: 'no-store' }),
         ]);
         if (postsRes.ok) { const data = await postsRes.json(); setPosts(Array.isArray(data) ? data : []); }
         if (settingsRes.ok) { const data = await settingsRes.json(); setSettings(data); }
         if (videosRes.ok) { const data = await videosRes.json(); setVideos(Array.isArray(data) ? data : []); }
         if (reportsRes.ok) { const data = await reportsRes.json(); setReports(Array.isArray(data) ? data : []); }
+        if (messagesRes.ok) { const data = await messagesRes.json(); setMessages(Array.isArray(data) ? data : []); }
         setLoading(false);
     };
 
@@ -135,6 +139,7 @@ export default function AdminPage() {
     const unlisted = currentItems.filter(p => p.status === 'unlisted');
     const rejected = currentItems.filter(p => p.status === 'rejected');
     const pendingReports = reports.filter(r => r.status === 'pending');
+    const unreadMessages = messages.filter(m => m.status === 'unread');
     const shown = tab === 'pending' ? pending : tab === 'published' ? published : tab === 'unlisted' ? unlisted : rejected;
 
     return (
@@ -201,6 +206,14 @@ export default function AdminPage() {
                             <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'reports' ? 'bg-white/25 text-white' : 'bg-red-600 text-white animate-pulse'}`}>{pendingReports.length}</span>
                         )}
                     </button>
+                    <button onClick={() => setTab('messages')}
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'messages' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
+                        <span className="text-base leading-none">✉️</span>
+                        Meldinger
+                        {unreadMessages.length > 0 && (
+                            <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'messages' ? 'bg-white/25 text-white' : 'bg-amber-500 text-white'}`}>{unreadMessages.length}</span>
+                        )}
+                    </button>
                     <button onClick={() => setTab('settings')}
                         className={`ml-auto flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'settings' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <span className="text-base leading-none">⚙️</span>
@@ -249,6 +262,8 @@ export default function AdminPage() {
                     </div>
                 ) : tab === 'reports' ? (
                     <AdminReportsModule reports={reports} onRefresh={fetchPosts} showToast={showToast} />
+                ) : tab === 'messages' ? (
+                    <AdminMessagesModule messages={messages} onRefresh={fetchPosts} showToast={showToast} />
                 ) : shown.length === 0 ? (
                     <div className="text-center py-20 text-ink-300">
                         <p className="text-4xl mb-3">{tab === 'pending' ? '✅' : tab === 'published' ? '📭' : tab === 'unlisted' ? '📦' : '🗑️'}</p>

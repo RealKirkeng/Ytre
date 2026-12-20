@@ -11,12 +11,16 @@ import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { getDataDir } from './data-dir.server';
 import { isRemoteKVConfigured, remoteKVGet, remoteKVSet } from './remote-kv.server';
+import { getMockAuthorProfile } from './mock-posts';
 
 function getUsersFile() {
     return path.join(getDataDir(), 'users.json');
 }
 
 // JWT secret — override via JWT_SECRET env var in production
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+    console.warn('[auth] WARNING: JWT_SECRET is not set in production. Set JWT_SECRET in your environment variables before launch.');
+}
 const JWT_SECRET = new TextEncoder().encode(
     process.env.JWT_SECRET ?? 'paragraf100-dev-secret-change-in-production'
 );
@@ -30,11 +34,28 @@ export interface LocalUser {
     middleName?: string;
     lastName: string;
     avatarUrl?: string;
+    bio?: string;
+    headline?: string;
+    location?: string;
+    organization?: string;
+    website?: string;
     theme?: string; // e.g., 'original', 'dark', 'blue', 'purple', 'rose'
     font?: 'default' | 'serif' | 'opensans' | 'hyperlegible' | 'comic';
     passwordHash: string;
     createdAt: string;
     isAdmin: boolean;
+}
+
+export interface PublicUserProfile {
+    id: string;
+    name: string;
+    avatarUrl?: string;
+    bio?: string;
+    headline?: string;
+    location?: string;
+    organization?: string;
+    website?: string;
+    createdAt: string;
 }
 
 export interface SessionUser {
@@ -125,6 +146,7 @@ async function writeUsers(users: LocalUser[]): Promise<void> {
 
 // ── Seed test account ─────────────────────────────────────────────────────────
 export async function seedTestUser(): Promise<void> {
+    if (process.env.DISABLE_TEST_ACCOUNT === 'true') return;
     await syncUsersFromKV(true);
     const users = readUsers();
     if (users.some(u => u.email === 'test@test.no')) return;
@@ -180,7 +202,7 @@ export async function updateUser(userId: string, data: Partial<LocalUser>): Prom
     if (idx === -1) throw new Error('Fant ikke bruker.');
 
     // Don't allow updating sensitive fields via this helper
-    const { passwordHash: _, email: __, id: ___, ...updateData } = data;
+    const { passwordHash: _, email: __, id: ___, isAdmin: ____, ...updateData } = data;
 
     users[idx] = { ...users[idx], ...updateData };
     await writeUsers(users);
@@ -190,7 +212,7 @@ export async function updateUser(userId: string, data: Partial<LocalUser>): Prom
 export async function authenticateUser(
     email: string, password: string
 ): Promise<LocalUser | null> {
-    await seedTestUser(); // ensure test account always exists
+    await seedTestUser(); // ensure test account always exists when enabled
     const users = readUsers();
     const user = users.find(u => u.email === email.trim().toLowerCase());
     if (!user) return null;
@@ -206,13 +228,68 @@ export function getUserById(id: string): LocalUser | null {
     return readUsers().find(u => u.id === id) || null;
 }
 
+export function getPublicUserProfile(idOrName: string): PublicUserProfile | null {
+    const users = readUsers();
+    const real = users.find(u => u.id === idOrName);
+    if (real) {
+        return {
+            id: real.id,
+            name: real.name,
+            avatarUrl: real.avatarUrl,
+            bio: real.bio,
+            headline: real.headline,
+            location: real.location,
+            organization: real.organization,
+            website: real.website,
+            createdAt: real.createdAt,
+        };
+    }
+
+    const mock = getMockAuthorProfile(idOrName);
+    if (mock) {
+        return {
+            id: mock.id,
+            name: mock.name,
+            avatarUrl: mock.avatarUrl,
+            bio: mock.bio,
+            headline: mock.headline,
+            location: mock.location,
+            organization: mock.organization,
+            website: mock.website,
+            createdAt: mock.createdAt,
+        };
+    }
+
+    const byName = users.find(u => u.name.toLowerCase() === idOrName.toLowerCase());
+    if (byName) {
+        return {
+            id: byName.id,
+            name: byName.name,
+            avatarUrl: byName.avatarUrl,
+            bio: byName.bio,
+            headline: byName.headline,
+            location: byName.location,
+            organization: byName.organization,
+            website: byName.website,
+            createdAt: byName.createdAt,
+        };
+    }
+
+    return null;
+}
+
 // ── JWT helpers ───────────────────────────────────────────────────────────────
 export async function signToken(user: LocalUser): Promise<string> {
+    const safeAvatarUrl =
+        user.avatarUrl && !user.avatarUrl.startsWith('data:') && user.avatarUrl.length < 512
+            ? user.avatarUrl
+            : undefined;
+
     return new SignJWT({
         id: user.id,
         email: user.email,
         name: user.name,
-        avatarUrl: user.avatarUrl,
+        avatarUrl: safeAvatarUrl,
         theme: user.theme,
         font: user.font,
         isAdmin: user.isAdmin
