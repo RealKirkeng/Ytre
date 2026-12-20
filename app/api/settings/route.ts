@@ -24,6 +24,10 @@ export async function PATCH(req: NextRequest) {
         const settings = updateSettings(body);
         await flushStoreToKV();
         revalidatePath('/');
+        revalidatePath('/category/[slug]', 'page');
+        revalidatePath('/skribent/[id]', 'page');
+        revalidatePath('/redaksjon');
+        revalidatePath('/feed.xml');
         return NextResponse.json(settings);
     } catch (e: any) {
         return NextResponse.json({ error: e.message }, { status: 500 });

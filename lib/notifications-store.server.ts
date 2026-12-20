@@ -24,7 +24,8 @@ export type NotificationType =
     | 'licensing_approved'
     | 'licensing_rejected'
     | 'licensing_used'
-    | 'role_granted';
+    | 'role_granted'
+    | 'followed_post';
 
 export interface AppNotification {
     id: string;

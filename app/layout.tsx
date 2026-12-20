@@ -35,6 +35,11 @@ export const metadata: Metadata = {
         title: 'Ytre | Din stemme, din debatt',
         description: 'Bli med i Norges nye debattplattform for unge.',
     },
+    alternates: {
+        types: {
+            'application/rss+xml': [{ url: '/feed.xml', title: 'Ytre RSS-feed' }],
+        },
+    },
     robots: {
         index: true,
         follow: true,

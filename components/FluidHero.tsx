@@ -92,32 +92,6 @@ export function FluidHero() {
                 </motion.div>
             </div>
 
-            {/* Ambient floating particles (desktop/tablet only) */}
-            {[...Array(12)].map((_, i) => (
-                <div
-                    key={i}
-                    className="hero-particle hidden sm:block"
-                    style={{
-                        left: `${8 + (i * 7.3) % 85}%`,
-                        bottom: `${10 + (i * 13) % 50}%`,
-                        animationDuration: `${4 + (i * 1.7) % 5}s`,
-                        animationDelay: `${(i * 0.8) % 4}s`,
-                        width: `${2 + (i % 2)}px`,
-                        height: `${2 + (i % 2)}px`,
-                        opacity: 0.4 + (i % 3) * 0.1,
-                        ...animState,
-                    }}
-                />
-            ))}
-
-            {/* Static accent rings (desktop/tablet only) */}
-            <div aria-hidden
-                className="hidden sm:block pointer-events-none absolute top-12 left-16 w-64 h-64 rounded-full border-[0.5px] border-rose-300/20 animate-spin z-10"
-                style={{ animationDuration: '35s', ...animState }} />
-            <motion.div aria-hidden
-                className="hidden sm:block pointer-events-none absolute bottom-12 right-10 w-48 h-48 rounded-full border-[0.5px] border-amber-300/20 animate-spin z-10"
-                style={{ animationDuration: '25s', animationDirection: 'reverse', y: enableParallax ? y1 : 0, ...animState }} />
-
             <motion.div
                 style={{ y: enableParallax ? y1 : 0 }}
                 className="relative text-center max-w-4xl mx-auto z-10 flex flex-col items-center"

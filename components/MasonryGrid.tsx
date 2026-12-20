@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { FeaturedCard, StandardCard, AdCard } from './ArticleCard';
 import type { Post } from './ArticleCard';
 
@@ -49,13 +50,16 @@ export function MasonryGrid({
     posts,
     initialColumns = 3,
     pageSize = 15,
+    batchSize = 12,
 }: {
     posts: Post[];
     initialColumns?: 1 | 2 | 3;
     pageSize?: number;
+    batchSize?: number;
 }) {
     const [columnCount, setColumnCount] = useState<1 | 2 | 3>(initialColumns);
     const [visibleCount, setVisibleCount] = useState<number>(pageSize);
+    const sentinelRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         setVisibleCount(pageSize);
@@ -82,6 +86,27 @@ export function MasonryGrid({
 
     const visiblePosts = useMemo(() => posts.slice(0, visibleCount), [posts, visibleCount]);
     const remaining = Math.max(0, posts.length - visiblePosts.length);
+
+    useEffect(() => {
+        if (remaining <= 0) return;
+        if (typeof IntersectionObserver === 'undefined') {
+            setVisibleCount(posts.length);
+            return;
+        }
+        const el = sentinelRef.current;
+        if (!el) return;
+
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (!entry.isIntersecting) return;
+                observer.disconnect();
+                setVisibleCount(c => Math.min(posts.length, c + batchSize));
+            },
+            { rootMargin: '500px 0px', threshold: 0 }
+        );
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [remaining, visibleCount, batchSize, posts.length]);
 
     // Build a single flat list of items interspersed with ads.
     // Organic distribution: first ad after 4 posts, then roughly every 7-9 posts.
@@ -139,15 +164,14 @@ export function MasonryGrid({
         );
     }
 
-    const loadMore = remaining > 0 ? (
-        <div className="mt-10 flex justify-center">
-            <button
-                type="button"
-                onClick={() => setVisibleCount(c => c + 12)}
-                className="px-6 py-3 rounded-2xl border border-sand-dark/50 bg-white text-ink font-semibold text-sm hover:bg-sand transition-colors shadow-sm cursor-pointer"
-            >
-                Vis flere artikler ({remaining} gjenstår)
-            </button>
+    const sentinel = remaining > 0 ? (
+        <div
+            ref={sentinelRef}
+            aria-live="polite"
+            className="mt-8 py-4 flex items-center justify-center gap-2 text-xs text-ink-300"
+        >
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>Laster flere artikler...</span>
         </div>
     ) : null;
 
@@ -158,7 +182,7 @@ export function MasonryGrid({
                 <div className="flex flex-col gap-4">
                     {items.map((item, i) => renderCard(item, i))}
                 </div>
-                {loadMore}
+                {sentinel}
             </>
         );
     }
@@ -173,7 +197,7 @@ export function MasonryGrid({
                     </div>
                 ))}
             </div>
-            {loadMore}
+            {sentinel}
         </>
     );
 }

@@ -107,10 +107,12 @@ export interface LocalVideo {
 
 export interface SiteSettings {
     isVideoFeatureEnabled: boolean;
+    showMockPosts: boolean;
 }
 
 const DEFAULT_SETTINGS: SiteSettings = {
     isVideoFeatureEnabled: false,
+    showMockPosts: true,
 };
 
 // ── File helpers ──────────────────────────────────────────────────────────────
@@ -393,7 +395,7 @@ function getCachedSettings(): SiteSettings {
     const file = getSettingsFile();
     const currentMtime = getFileMtime(file);
     if (settingsCache === null || currentMtime !== settingsMtime) {
-        settingsCache = readJSON<SiteSettings>(file, DEFAULT_SETTINGS);
+        settingsCache = { ...DEFAULT_SETTINGS, ...readJSON<Partial<SiteSettings>>(file, {}) };
         settingsMtime = currentMtime;
     }
     return settingsCache;
@@ -695,6 +697,36 @@ export function createComment(data: Omit<LocalComment, 'id' | 'createdAt'>): Loc
     comments.push(comment);
     setCachedComments(comments);
     return comment;
+}
+
+export function getAllCommentsAdmin(): LocalComment[] {
+    return [...getCachedComments()].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+}
+
+export function getCommentById(id: string): LocalComment | null {
+    return getCachedComments().find(c => c.id === id) ?? null;
+}
+
+export function deleteComment(id: string): boolean {
+    const comments = getCachedComments();
+    if (!comments.some(c => c.id === id)) return false;
+
+    const toDelete = new Set<string>([id]);
+    let changed = true;
+    while (changed) {
+        changed = false;
+        for (const c of comments) {
+            if (c.parentId && toDelete.has(c.parentId) && !toDelete.has(c.id)) {
+                toDelete.add(c.id);
+                changed = true;
+            }
+        }
+    }
+
+    setCachedComments(comments.filter(c => !toDelete.has(c.id)));
+    return true;
 }
 
 // ── Video operations ──────────────────────────────────────────────────────────

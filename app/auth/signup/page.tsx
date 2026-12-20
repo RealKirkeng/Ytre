@@ -56,8 +56,7 @@ export default function SignupPage() {
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} className="w-full max-w-md">
 
                 <div className="text-center mb-8">
-                    <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white text-2xl font-display font-bold mx-auto mb-4 shadow-md"
-                        style={{ backgroundColor: 'var(--btn-color)' }}>Y</div>
+                    <img src="/ytre-logo.png" alt="Ytre" className="ytre-logo-mark w-14 h-14 object-contain mx-auto mb-4" />
                     <h1 className="font-display text-3xl font-bold text-ink mb-1.5">Bli en stemme</h1>
                     <p className="text-ink-400 text-sm">Opprett en konto på Ytre. Alltid gratis.</p>
                 </div>

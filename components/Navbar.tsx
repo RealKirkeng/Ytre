@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, UserPlus, Newspaper, UserCheck } from 'lucide-react';
+import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, UserPlus, Newspaper, UserCheck, Bookmark } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { NotificationBell } from '@/components/NotificationBell';
 
@@ -182,8 +182,7 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                         transition={{ type: 'spring', stiffness: 420, damping: 28 }}
                         onClick={() => router.push('/')}
                     >
-                        <div className="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm"
-                            style={{ backgroundColor: 'var(--btn-color)' }}>Y</div>
+                        <img src="/ytre-logo.png" alt="Ytre" className="ytre-logo-mark w-6 h-6 object-contain shrink-0" />
                         <span className="font-display font-bold text-ink text-sm tracking-tight whitespace-nowrap">
                             Ytre
                         </span>
@@ -354,6 +353,15 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                                 >
                                                     <User className="w-4 h-4 text-ink-400 shrink-0" />
                                                     <span>Profil</span>
+                                                </Link>
+
+                                                <Link
+                                                    href="/profil?tab=reading"
+                                                    onClick={() => setProfileOpen(false)}
+                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
+                                                >
+                                                    <Bookmark className="w-4 h-4 text-ink-400 shrink-0" />
+                                                    <span>Leseliste</span>
                                                 </Link>
 
                                                 <Link

@@ -20,6 +20,7 @@ import {
     SendHorizontal,
     Inbox,
     Trash2,
+    Rss,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { CATEGORIES, CATEGORY_LABEL } from '@/lib/constants';
@@ -282,17 +283,28 @@ function RedaksjonPageContent() {
                             Finn tekster med aktivert medielisensiering, kopier med korrekt kildehenvisning og metadata, eller send forespørsel direkte til skribenter.
                         </p>
                     </div>
-                    <div className="bg-white rounded-2xl border border-sand-dark/40 px-4 py-2.5 flex items-center gap-3 shadow-card shrink-0">
-                        <div
-                            className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0"
-                            style={{ backgroundColor: 'var(--btn-color)' }}
+                    <div className="flex flex-col items-end gap-2 shrink-0">
+                        <div className="bg-white rounded-2xl border border-sand-dark/40 px-4 py-2.5 flex items-center gap-3 shadow-card">
+                            <div
+                                className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0"
+                                style={{ backgroundColor: 'var(--btn-color)' }}
+                            >
+                                {defaultPubName.slice(0, 2).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold text-ink truncate">{defaultPubName}</p>
+                                <p className="text-[11px] text-ink-300 truncate">{user.email}</p>
+                            </div>
+                        </div>
+                        <a
+                            href="/feed.xml?lisens=1"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-400 hover:text-fjord transition-colors px-2 py-1"
                         >
-                            {defaultPubName.slice(0, 2).toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                            <p className="text-xs font-bold text-ink truncate">{defaultPubName}</p>
-                            <p className="text-[11px] text-ink-300 truncate">{user.email}</p>
-                        </div>
+                            <Rss className="w-3.5 h-3.5" />
+                            <span>RSS (lisensierbare)</span>
+                        </a>
                     </div>
                 </div>
 

@@ -82,6 +82,9 @@
 .theme-dark .text-slate-600,
 .theme-dark .text-slate-700 { color: #CBD5E1 !important; }
 
+.ytre-logo-mark { transition: filter 0.2s ease; }
+.theme-dark .ytre-logo-mark { filter: brightness(0) invert(0.95); }
+
 /* ── Gradient Themes — Shared logic ── */
 .theme-blue,
 .theme-purple,
@@ -510,37 +513,6 @@
   .font-comic-active * {
     font-family: var(--font-comic), cursive !important;
   }
-}
-
-/* ── Hero ambient particles ── */
-@keyframes particle-float {
-  0% {
-    opacity: 0;
-    transform: translateY(0) scale(0.8);
-  }
-
-  20% {
-    opacity: 0.5;
-  }
-
-  80% {
-    opacity: 0.3;
-  }
-
-  100% {
-    opacity: 0;
-    transform: translateY(-80px) scale(1.2);
-  }
-}
-
-.hero-particle {
-  position: absolute;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.55);
-  animation: particle-float linear infinite;
-  pointer-events: none;
 }
 
 /* ── Mobile utilities ── */

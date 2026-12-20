@@ -6,7 +6,7 @@
 const RESTRICTED_TERMS = [
     // Norwegian slurs and offensive terms (placeholders/examples)
     'neger', 'homo', 'fitte', 'kuk', 'faen', 'helvete', 'jævla',
-    'pakkis', 'guling', 'mongo', 'retard', 'hore', 'slutt',
+    'pakkis', 'guling', 'mongo', 'retard', 'hore',
     'drep', 'selvmord', 'terror', 'bombe'
 ];
 

@@ -98,4 +98,16 @@ declare module 'lucide-react' {
     export const ThumbsUp: Icon;
     export const UserCheck: Icon;
     export const ShieldAlert: Icon;
+    export const Bookmark: Icon;
+    export const BookmarkCheck: Icon;
+    export const Award: Icon;
+    export const Flame: Icon;
+    export const Trophy: Icon;
+    export const Rss: Icon;
+    export const UserMinus: Icon;
+    export const BarChart3: Icon;
+    export const BookMarked: Icon;
+    export const Compass: Icon;
+    export const Star: Icon;
+    export const Layers: Icon;
 }

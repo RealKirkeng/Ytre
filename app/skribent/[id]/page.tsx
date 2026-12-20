@@ -1,13 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, MapPin, Building2, Globe, Calendar, Eye, FileText, MessageCircle, PenLine } from 'lucide-react';
+import { ArrowLeft, MapPin, Building2, Globe, Calendar, Eye, FileText, MessageCircle, PenLine, Users } from 'lucide-react';
 import { getPublicUserProfile, getSession, syncUsersFromKV } from '@/lib/local-auth.server';
-import { getEnrichedPosts, syncStoreFromKV } from '@/lib/local-store.server';
+import { getEnrichedPosts, getSettings, syncStoreFromKV } from '@/lib/local-store.server';
+import { syncEngagementFromKV, getFollowerCount, isFollowing } from '@/lib/engagement-store.server';
 import { MOCK_POSTS } from '@/lib/mock-posts';
 import { stripMarkdown } from '@/lib/text-utils';
 import { getInitialColumns } from '@/lib/viewport.server';
 import { MasonryGrid } from '@/components/MasonryGrid';
+import { FollowWriterButton } from '@/components/FollowWriterButton';
 import type { Post } from '@/components/ArticleCard';
 
 interface Props {
@@ -27,9 +29,13 @@ function toCardPost(post: Post): Post {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const { id } = await params;
-    await syncUsersFromKV();
-    const profile = getPublicUserProfile(decodeURIComponent(id));
+    await Promise.all([syncUsersFromKV(), syncStoreFromKV()]);
+    const decoded = decodeURIComponent(id);
+    const profile = getPublicUserProfile(decoded);
     if (!profile) return { title: 'Skribent ikke funnet' };
+    if (getSettings().showMockPosts === false && profile.id.startsWith('mock-')) {
+        return { title: 'Skribent ikke funnet' };
+    }
     return {
         title: { absolute: `${profile.name} | Skribent på Ytre` },
         description: profile.bio || `Les alle publiserte innlegg av ${profile.name} på Ytre.`,
@@ -40,19 +46,22 @@ export default async function SkribentProfilePage({ params }: Props) {
     const { id } = await params;
     const decoded = decodeURIComponent(id);
 
-    const [, session, initialColumns] = await Promise.all([
+    const [, , session, initialColumns] = await Promise.all([
         syncStoreFromKV(),
+        syncEngagementFromKV(),
         getSession(),
         getInitialColumns(),
     ]);
 
+    const showMock = getSettings().showMockPosts !== false;
     const profile = getPublicUserProfile(decoded);
     if (!profile) notFound();
+    if (!showMock && profile.id.startsWith('mock-')) notFound();
 
     const realPosts = getEnrichedPosts({ authorId: profile.id });
-    const mockPosts = MOCK_POSTS.filter(
-        p => p.authorId === profile.id || p.profiles?.username === profile.name
-    );
+    const mockPosts = showMock
+        ? MOCK_POSTS.filter(p => p.authorId === profile.id || p.profiles?.username === profile.name)
+        : [];
 
     const seen = new Set<string>();
     const combined: Post[] = [];
@@ -65,6 +74,8 @@ export default async function SkribentProfilePage({ params }: Props) {
 
     const totalViews = combined.reduce((sum, p) => sum + (p.view_count || 0), 0);
     const totalComments = combined.reduce((sum, p) => sum + (p.comment_count || 0), 0);
+    const followerCount = getFollowerCount(profile.id);
+    const initialFollowing = session ? isFollowing(session.id, profile.id) : false;
     const isOwner = session?.id === profile.id;
     const joinedDate = new Date(profile.createdAt).toLocaleDateString('nb-NO', {
         month: 'long',
@@ -112,7 +123,7 @@ export default async function SkribentProfilePage({ params }: Props) {
                                         </p>
                                     )}
                                 </div>
-                                {isOwner && (
+                                {isOwner ? (
                                     <Link
                                         href="/profil?tab=public"
                                         className="btn-universal inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold shadow-sm shrink-0"
@@ -120,6 +131,13 @@ export default async function SkribentProfilePage({ params }: Props) {
                                         <PenLine className="w-3.5 h-3.5" />
                                         Rediger offentlig profil
                                     </Link>
+                                ) : (
+                                    <FollowWriterButton
+                                        authorId={profile.id}
+                                        authorName={profile.name}
+                                        initialFollowing={initialFollowing}
+                                        initialCount={followerCount}
+                                    />
                                 )}
                             </div>
 
@@ -161,13 +179,20 @@ export default async function SkribentProfilePage({ params }: Props) {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-4 pt-6 mt-6 border-t border-sand-dark/25 text-center sm:text-left sm:flex sm:gap-10">
+                    <div className="grid grid-cols-2 sm:flex gap-4 sm:gap-10 pt-6 mt-6 border-t border-sand-dark/25 text-center sm:text-left">
                         <div>
                             <p className="text-xl sm:text-2xl font-black text-ink inline-flex items-center gap-1.5">
                                 <FileText className="w-4 h-4 text-ink-300 hidden sm:inline" />
                                 {combined.length}
                             </p>
                             <p className="text-[11px] sm:text-xs text-ink-300">Publiserte innlegg</p>
+                        </div>
+                        <div>
+                            <p className="text-xl sm:text-2xl font-black text-ink inline-flex items-center gap-1.5">
+                                <Users className="w-4 h-4 text-ink-300 hidden sm:inline" />
+                                {followerCount}
+                            </p>
+                            <p className="text-[11px] sm:text-xs text-ink-300">Følgere</p>
                         </div>
                         <div>
                             <p className="text-xl sm:text-2xl font-black text-ink inline-flex items-center gap-1.5">

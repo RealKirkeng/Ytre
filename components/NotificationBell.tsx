@@ -14,6 +14,7 @@ import {
     CheckCheck,
     Newspaper,
     UserCheck,
+    BookOpen,
 } from 'lucide-react';
 
 interface NotificationItem {
@@ -30,7 +31,8 @@ interface NotificationItem {
         | 'licensing_approved'
         | 'licensing_rejected'
         | 'licensing_used'
-        | 'role_granted';
+        | 'role_granted'
+        | 'followed_post';
     title: string;
     message: string;
     href: string;
@@ -55,6 +57,8 @@ function renderIcon(type: NotificationItem['type']) {
             return <CheckCircle2 className={cls} />;
         case 'role_granted':
             return <UserCheck className={cls} />;
+        case 'followed_post':
+            return <BookOpen className={cls} />;
         case 'post_rejected':
         case 'licensing_rejected':
             return <XCircle className={cls} />;

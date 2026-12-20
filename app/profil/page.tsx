@@ -3,10 +3,32 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, PenLine, Check, X, Loader2, Clock, Menu, MessageCircle, User, ExternalLink, Newspaper, UserCheck } from 'lucide-react';
+import { ArrowLeft, PenLine, Check, X, Loader2, Clock, Menu, MessageCircle, User, ExternalLink, Newspaper, UserCheck, Bookmark, Trash2, UserMinus } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { CropModal } from '@/components/CropModal';
+import { ReadingStatsSection } from '@/components/profile/ReadingStatsSection';
+import type { ReadLogItem } from '@/lib/reading-stats';
+
+interface BookmarkItem {
+    postId: string;
+    slug: string;
+    title: string;
+    subtitle?: string;
+    category: string;
+    authorId: string;
+    authorName: string;
+    image_url?: string;
+    readTimeMinutes: number;
+    savedAt: string;
+}
+
+interface FollowItem {
+    authorId: string;
+    authorName: string;
+    authorAvatar?: string;
+    followedAt: string;
+}
 
 interface Post {
     id: string;
@@ -83,7 +105,7 @@ const THEMES = [
     { id: 'pride', label: 'Stolt', color: 'bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500' },
 ];
 
-type ProfileTab = 'posts' | 'comments' | 'licensing' | 'public' | 'settings';
+type ProfileTab = 'posts' | 'reading' | 'comments' | 'licensing' | 'public' | 'settings';
 
 function ProfilePageContent() {
     const { user, loading: authLoading, refreshUser } = useAuth();
@@ -94,6 +116,9 @@ function ProfilePageContent() {
     const [myComments, setMyComments] = useState<Comment[]>([]);
     const [licensingRequests, setLicensingRequests] = useState<LicensingRequestItem[]>([]);
     const [licensingUsageLogs, setLicensingUsageLogs] = useState<LicensingUsageLogItem[]>([]);
+    const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
+    const [following, setFollowing] = useState<FollowItem[]>([]);
+    const [readHistory, setReadHistory] = useState<ReadLogItem[]>([]);
     const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
     const [handlingReqId, setHandlingReqId] = useState<string | null>(null);
     const [togglingPostId, setTogglingPostId] = useState<string | null>(null);
@@ -101,6 +126,8 @@ function ProfilePageContent() {
     const [activeTab, setActiveTab] = useState<ProfileTab>(
         queryTab === 'settings'
             ? 'settings'
+            : queryTab === 'reading'
+            ? 'reading'
             : queryTab === 'comments'
             ? 'comments'
             : queryTab === 'licensing'
@@ -132,7 +159,7 @@ function ProfilePageContent() {
 
     useEffect(() => {
         const tab = searchParams.get('tab');
-        if (tab === 'settings' || tab === 'comments' || tab === 'licensing' || tab === 'posts' || tab === 'public') {
+        if (tab === 'settings' || tab === 'reading' || tab === 'comments' || tab === 'licensing' || tab === 'posts' || tab === 'public') {
             setActiveTab(tab);
         }
     }, [searchParams]);
@@ -152,10 +179,11 @@ function ProfilePageContent() {
         if (!user) return;
         setLoading(true);
         try {
-            const [pRes, cRes, lRes] = await Promise.all([
+            const [pRes, cRes, lRes, eRes] = await Promise.all([
                 fetch(`/api/posts?authorId=${user.id}`),
                 fetch(`/api/comments?authorId=${user.id}`),
                 fetch('/api/licensing/requests', { cache: 'no-store' }),
+                fetch('/api/engagement', { cache: 'no-store' }),
             ]);
             if (pRes.ok) setPosts(await pRes.json());
             if (cRes.ok) setMyComments(await cRes.json());
@@ -163,6 +191,12 @@ function ProfilePageContent() {
                 const lData = await lRes.json();
                 setLicensingRequests(Array.isArray(lData.requests) ? lData.requests : []);
                 setLicensingUsageLogs(Array.isArray(lData.usageLogs) ? lData.usageLogs : []);
+            }
+            if (eRes.ok) {
+                const eData = await eRes.json();
+                setBookmarks(Array.isArray(eData.bookmarks) ? eData.bookmarks : []);
+                setFollowing(Array.isArray(eData.following) ? eData.following : []);
+                setReadHistory(Array.isArray(eData.readHistory) ? eData.readHistory : []);
             }
         } catch (e) {
             console.error(e);
@@ -263,6 +297,61 @@ function ProfilePageContent() {
         });
         if (res.ok) { showToast('Innlegget er slettet.'); setConfirm(null); fetchData(); }
         else showToast('Feil ved sletting.', true);
+    };
+
+    const handleRemoveBookmark = async (postId: string, slug: string) => {
+        try {
+            const res = await fetch('/api/engagement/bookmarks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ postId, slug }),
+            });
+            if (res.ok) {
+                setBookmarks(prev => prev.filter(b => b.postId !== postId && b.slug !== slug));
+                showToast('Fjernet fra leselisten.');
+            } else {
+                showToast('Kunne ikke fjerne bokmerket.', true);
+            }
+        } catch {
+            showToast('Nettverksfeil.', true);
+        }
+    };
+
+    const handleUnfollow = async (authorId: string) => {
+        try {
+            const res = await fetch('/api/engagement/follow', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ authorId }),
+            });
+            if (res.ok) {
+                setFollowing(prev => prev.filter(f => f.authorId !== authorId));
+                showToast('Du følger ikke lenger denne skribenten.');
+            } else {
+                showToast('Kunne ikke oppdatere.', true);
+            }
+        } catch {
+            showToast('Nettverksfeil.', true);
+        }
+    };
+
+    const handleDeleteComment = async (id: string) => {
+        try {
+            const res = await fetch('/api/comments', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id }),
+            });
+            if (res.ok) {
+                setMyComments(prev => prev.filter(c => c.id !== id));
+                showToast('Kommentaren er slettet.');
+            } else {
+                const err = await res.json().catch(() => ({}));
+                showToast(err.error || 'Kunne ikke slette kommentaren.', true);
+            }
+        } catch {
+            showToast('Nettverksfeil.', true);
+        }
     };
 
     const handleAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -455,13 +544,15 @@ function ProfilePageContent() {
                 </div>
 
                 {/* Tabs */}
-                <div className="flex border-b border-sand-dark/30 mb-8 gap-4 sm:gap-8 overflow-x-auto no-scrollbar">
-                    {(['posts', 'comments', 'licensing', 'public', 'settings'] as const).map(t => (
+                <div className="flex border-b border-sand-dark/30 mb-8 gap-4 sm:gap-7 overflow-x-auto no-scrollbar">
+                    {(['posts', 'reading', 'comments', 'licensing', 'public', 'settings'] as const).map(t => (
                         <button key={t} onClick={() => setActiveTab(t)}
                             className={`pb-3 sm:pb-4 text-xs sm:text-sm font-bold transition-all relative shrink-0 inline-flex items-center gap-1.5 ${activeTab === t ? 'text-fjord' : 'text-ink-300 hover:text-ink-500'}`}>
                             <span>
                                 {t === 'posts'
                                     ? 'Mine innlegg'
+                                    : t === 'reading'
+                                    ? 'Leseliste & lesing'
                                     : t === 'comments'
                                     ? 'Mine kommentarer'
                                     : t === 'licensing'
@@ -470,6 +561,11 @@ function ProfilePageContent() {
                                     ? 'Offentlig profil'
                                     : 'Innstillinger'}
                             </span>
+                            {t === 'reading' && bookmarks.length > 0 && (
+                                <span className="bg-fjord/15 text-fjord text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
+                                    {bookmarks.length}
+                                </span>
+                            )}
                             {t === 'licensing' && pendingLicensingCount > 0 && (
                                 <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
                                     {pendingLicensingCount}
@@ -479,6 +575,146 @@ function ProfilePageContent() {
                         </button>
                     ))}
                 </div>
+
+                {activeTab === 'reading' && (
+                    <div className="space-y-8">
+                        <ReadingStatsSection readHistory={readHistory} />
+
+                        {/* Lagrede artikler (bokmerker) */}
+                        <section className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="font-display font-bold text-ink text-lg flex items-center gap-2">
+                                        <Bookmark className="w-5 h-5 text-fjord shrink-0" />
+                                        <span>Lagrede artikler</span>
+                                    </h2>
+                                    <p className="text-xs text-ink-300 mt-0.5">
+                                        Artikler du har lagret for å lese senere.
+                                    </p>
+                                </div>
+                                <span className="text-xs font-semibold text-ink-300">{bookmarks.length} lagret</span>
+                            </div>
+
+                            {bookmarks.length === 0 ? (
+                                <div className="text-center py-12 bg-white/60 rounded-3xl border border-dashed border-sand-dark/60 text-ink-300">
+                                    <Bookmark className="w-8 h-8 mx-auto mb-2 opacity-25" />
+                                    <p className="text-sm font-medium">Leselisten din er tom ennå.</p>
+                                    <p className="text-xs mt-1">Trykk på «Lagre» inne på en artikkel for å samle den her.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {bookmarks.map(b => (
+                                        <div
+                                            key={`${b.postId}-${b.slug}`}
+                                            className="bg-white rounded-2xl border border-sand-dark/30 p-4 shadow-sm flex items-center justify-between gap-4"
+                                        >
+                                            <Link href={`/posts/${b.slug}`} className="flex items-center gap-3.5 min-w-0 flex-1 group">
+                                                <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-sand-dark/30 bg-sand/60">
+                                                    {b.image_url ? (
+                                                        <img src={b.image_url} alt="" className="w-full h-full object-cover" />
+                                                    ) : (
+                                                        <div className="w-full h-full flex items-center justify-center text-fjord font-bold text-base bg-fjord/10">
+                                                            {(b.title || 'Y')[0].toUpperCase()}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-2 text-[10px] text-ink-300 mb-0.5">
+                                                        <span className="font-semibold text-ink-400">{CATEGORY_LABELS[b.category] || b.category}</span>
+                                                        <span>·</span>
+                                                        <span>ca. {b.readTimeMinutes} min</span>
+                                                    </div>
+                                                    <h3 className="font-bold text-ink text-sm sm:text-base truncate group-hover:text-fjord transition-colors">
+                                                        {b.title}
+                                                    </h3>
+                                                    <p className="text-xs text-ink-300 truncate">av {b.authorName}</p>
+                                                </div>
+                                            </Link>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveBookmark(b.postId, b.slug)}
+                                                className="p-2 rounded-lg text-ink-300 hover:text-red-500 hover:bg-red-50 transition-colors shrink-0"
+                                                title="Fjern fra leselisten"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+
+                        {/* Skribenter du følger */}
+                        <section className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="font-display font-bold text-ink text-lg flex items-center gap-2">
+                                        <UserCheck className="w-5 h-5 text-fjord shrink-0" />
+                                        <span>Skribenter du følger</span>
+                                    </h2>
+                                    <p className="text-xs text-ink-300 mt-0.5">
+                                        Du får varsel i bjella når disse skribentene publiserer noe nytt.
+                                    </p>
+                                </div>
+                                <span className="text-xs font-semibold text-ink-300">{following.length} følger</span>
+                            </div>
+
+                            {following.length === 0 ? (
+                                <div className="text-center py-12 bg-white/60 rounded-3xl border border-dashed border-sand-dark/60 text-ink-300">
+                                    <UserCheck className="w-8 h-8 mx-auto mb-2 opacity-25" />
+                                    <p className="text-sm font-medium">Du følger ingen skribenter ennå.</p>
+                                    <p className="text-xs mt-1">Klikk «Følg» på en artikkel eller inne på en skribentprofil.</p>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {following.map(f => (
+                                        <div
+                                            key={f.authorId}
+                                            className="bg-white rounded-2xl border border-sand-dark/30 p-4 shadow-sm flex items-center justify-between gap-3"
+                                        >
+                                            <Link
+                                                href={`/skribent/${encodeURIComponent(f.authorId)}`}
+                                                className="flex items-center gap-3 min-w-0 flex-1 group"
+                                            >
+                                                {f.authorAvatar ? (
+                                                    <img
+                                                        src={f.authorAvatar}
+                                                        alt=""
+                                                        className="w-10 h-10 rounded-full object-cover border border-sand-dark/40 shrink-0"
+                                                    />
+                                                ) : (
+                                                    <div
+                                                        className="w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0"
+                                                        style={{ backgroundColor: 'var(--btn-color)' }}
+                                                    >
+                                                        {(f.authorName || 'S')[0].toUpperCase()}
+                                                    </div>
+                                                )}
+                                                <div className="min-w-0">
+                                                    <p className="font-bold text-ink text-sm truncate group-hover:text-fjord transition-colors">
+                                                        {f.authorName}
+                                                    </p>
+                                                    <p className="text-[11px] text-ink-300">
+                                                        Fulgte {new Date(f.followedAt).toLocaleDateString('nb-NO')}
+                                                    </p>
+                                                </div>
+                                            </Link>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleUnfollow(f.authorId)}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sand-dark/50 text-[11px] font-semibold text-ink-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors shrink-0"
+                                                title="Slutt å følge"
+                                            >
+                                                <UserMinus className="w-3.5 h-3.5" />
+                                                <span>Slutt</span>
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    </div>
+                )}
 
                 {activeTab === 'posts' && (
                     <div className="space-y-4">
@@ -630,9 +866,20 @@ function ProfilePageContent() {
                                             </p>
                                         )}
                                         <p className="text-sm text-ink-500 mb-2 leading-relaxed italic">"{c.content}"</p>
-                                        <div className="flex items-center justify-between text-[10px] text-ink-300 font-bold uppercase tracking-widest">
+                                        <div className="flex items-center justify-between text-[10px] text-ink-300 font-bold uppercase tracking-widest gap-3">
                                             <span>Kommentert {new Date(c.createdAt).toLocaleDateString('nb-NO')}</span>
-                                            <Link href={`/posts/${c.postSlug || c.postId}`} className="text-fjord hover:underline">Se i tråd →</Link>
+                                            <div className="flex items-center gap-3">
+                                                <Link href={`/posts/${c.postSlug || c.postId}`} className="text-fjord hover:underline">Se i tråd →</Link>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteComment(c.id)}
+                                                    className="inline-flex items-center gap-1 text-ink-300 hover:text-red-600 transition-colors"
+                                                    title="Slett kommentar"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                    <span>Slett</span>
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                 ))}

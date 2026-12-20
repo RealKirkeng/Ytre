@@ -1,4 +1,4 @@
-import { getEnrichedPosts, syncStoreFromKV } from '@/lib/local-store.server';
+import { getEnrichedPosts, getSettings, syncStoreFromKV } from '@/lib/local-store.server';
 import { MasonryGrid } from '@/components/MasonryGrid';
 import type { Post } from '@/components/ArticleCard';
 import { CATEGORY_LABEL, CATEGORY_ICON, SLUG_TO_DB_CATEGORY } from '@/lib/constants';
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 async function getPostsByCategory(dbCategory: string): Promise<Post[]> {
     await syncStoreFromKV();
     const local = getEnrichedPosts({ category: dbCategory });
-    const mock = MOCK_POSTS.filter((p) => p.category === dbCategory);
+    const mock = getSettings().showMockPosts !== false ? MOCK_POSTS.filter((p) => p.category === dbCategory) : [];
     return [...local, ...mock].map(toCardPost);
 }
 

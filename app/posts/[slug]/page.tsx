@@ -1,6 +1,7 @@
-import { getPostBySlug, getEnrichedPostBySlug, getRepliesForPost, syncStoreFromKV } from '@/lib/local-store.server';
+import { getPostBySlug, getEnrichedPostBySlug, getEnrichedPosts, getRepliesForPost, getSettings, syncStoreFromKV } from '@/lib/local-store.server';
 import { getSession } from '@/lib/local-auth.server';
-import { getMockPostBySlug } from '@/lib/mock-posts';
+import { syncEngagementFromKV, isBookmarked, isFollowing, getFollowerCount } from '@/lib/engagement-store.server';
+import { MOCK_POSTS, getMockPostBySlug } from '@/lib/mock-posts';
 import { stripMarkdown, countArticleWords, estimateReadingMinutes } from '@/lib/text-utils';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -24,6 +25,8 @@ import { ArticleBody } from '@/components/ArticleBody';
 import { AiDisclosureBadge, AiDisclosureNotice } from '@/components/AiDisclosureBanner';
 import { ReportButton } from '@/components/ReportButton';
 import { ShareButton } from '@/components/ShareButton';
+import { BookmarkButton } from '@/components/BookmarkButton';
+import { FollowWriterButton } from '@/components/FollowWriterButton';
 
 function formatAuthors(author: string, coAuthors?: string[]): string {
     if (!coAuthors || coAuthors.length === 0) return author;
@@ -50,7 +53,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     await syncStoreFromKV();
     const session = await getSession();
     const local = getPostBySlug(slug, Boolean(session?.isAdmin));
-    const post = local || getMockPostBySlug(slug);
+    const showMock = getSettings().showMockPosts !== false;
+    const post = local || (showMock ? getMockPostBySlug(slug) : undefined);
     if (!post) return { title: 'Artikkel ikke funnet' };
 
     const cleanedDesc = stripMarkdown(post.content || '').slice(0, 155);
@@ -78,8 +82,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function PostPage({ params }: PageProps) {
     const { slug } = await params;
-    await syncStoreFromKV();
+    await Promise.all([syncStoreFromKV(), syncEngagementFromKV()]);
     const session = await getSession();
+    const showMock = getSettings().showMockPosts !== false;
 
     // Check local storage first (including unpublished for admin or author)
     const enrichedLocal = getEnrichedPostBySlug(slug, true);
@@ -90,7 +95,7 @@ export default async function PostPage({ params }: PageProps) {
         }
     }
 
-    const mockPost = getMockPostBySlug(slug);
+    const mockPost = showMock ? getMockPostBySlug(slug) : undefined;
     const post: any = enrichedLocal || (mockPost ? {
         ...mockPost,
         status: 'published',
@@ -106,9 +111,62 @@ export default async function PostPage({ params }: PageProps) {
     const wordCount = countArticleWords(post.content || '');
     const readingMinutes = estimateReadingMinutes(wordCount) || 1;
     const authorDisplayName = post.profiles?.username || post.authorName || 'Anonym';
-    const authorHref = `/skribent/${encodeURIComponent(post.authorId || authorDisplayName)}`;
+    const authorId = post.authorId || authorDisplayName;
+    const authorHref = `/skribent/${encodeURIComponent(authorId)}`;
     const replyTargetStance = post.replyTo ? getStanceMeta(post.replyTo.stance) : null;
     const coverCredit = formatPhotoCredit(post.photographer);
+
+    const initialBookmarked = session ? isBookmarked(session.id, post.id) || isBookmarked(session.id, post.slug) : false;
+    const initialFollowing = session ? isFollowing(session.id, authorId) : false;
+    const followerCount = getFollowerCount(authorId);
+
+    // Related articles ("Les videre")
+    const candidateMap = new Map<string, any>();
+    for (const p of getEnrichedPosts()) {
+        if (p.slug === post.slug || p.id === post.id) continue;
+        candidateMap.set(p.slug, p);
+    }
+    if (showMock) {
+        for (const mp of MOCK_POSTS) {
+            if (mp.slug === post.slug || mp.id === post.id) continue;
+            if (!candidateMap.has(mp.slug)) candidateMap.set(mp.slug, mp);
+        }
+    }
+    const candidates = Array.from(candidateMap.values());
+    const sameCategory = candidates.filter(c => c.category === post.category);
+    const sameAuthor = candidates.filter(c => c.category !== post.category && c.authorId === authorId);
+    const rest = candidates.filter(c => c.category !== post.category && c.authorId !== authorId);
+    const relatedPosts = [...sameCategory, ...sameAuthor, ...rest].slice(0, 3);
+
+    const cleanedDescription = stripMarkdown(post.content || '').slice(0, 180);
+    const jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'NewsArticle',
+        headline: post.title,
+        description: post.subtitle || cleanedDescription,
+        datePublished: post.created_at,
+        dateModified: post.updatedAt || post.created_at,
+        author: {
+            '@type': 'Person',
+            name: authorDisplayName,
+            url: `https://ytre.no${authorHref}`,
+        },
+        publisher: {
+            '@type': 'Organization',
+            name: 'Ytre',
+            url: 'https://ytre.no',
+            logo: {
+                '@type': 'ImageObject',
+                url: 'https://ytre.no/icon-512.png',
+            },
+        },
+        mainEntityOfPage: `https://ytre.no/posts/${post.slug}`,
+        articleSection: CATEGORY_LABEL[post.category] || post.category,
+        wordCount,
+        image: post.image_url && /^https?:\/\//i.test(post.image_url)
+            ? [post.image_url]
+            : [`https://ytre.no/posts/${post.slug}/opengraph-image`],
+    };
 
     return (
         <div className="min-h-screen px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-12 max-w-[72ch] mx-auto">
@@ -181,7 +239,7 @@ export default async function PostPage({ params }: PageProps) {
                 </div>
             )}
 
-            {post.status === 'published' && enrichedLocal && <ViewTracker postId={post.id} />}
+            {post.status === 'published' && <ViewTracker postId={post.id} slug={post.slug} />}
 
             {/* Debate context banner if this article is a rebuttal / tilsvar */}
             {post.replyTo && replyTargetStance && (
@@ -316,39 +374,58 @@ export default async function PostPage({ params }: PageProps) {
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pb-5 sm:pb-8 border-b border-sand-dark/40">
-                        <Link href={authorHref} className="flex items-center gap-2.5 group">
-                            {post.profiles?.avatar_url ? (
-                                <img
-                                    src={post.profiles.avatar_url}
-                                    alt=""
-                                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-sand-dark object-cover shrink-0"
-                                />
-                            ) : (
-                                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white text-xs sm:text-sm font-bold shrink-0 shadow-sm"
-                                    style={{ backgroundColor: 'var(--btn-color)' }}>
-                                    {authorDisplayName[0].toUpperCase()}
+                        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                            <Link href={authorHref} className="flex items-center gap-2.5 group min-w-0">
+                                {post.profiles?.avatar_url ? (
+                                    <img
+                                        src={post.profiles.avatar_url}
+                                        alt=""
+                                        className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-sand-dark object-cover shrink-0"
+                                    />
+                                ) : (
+                                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white text-xs sm:text-sm font-bold shrink-0 shadow-sm"
+                                        style={{ backgroundColor: 'var(--btn-color)' }}>
+                                        {authorDisplayName[0].toUpperCase()}
+                                    </div>
+                                )}
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-ink leading-none group-hover:underline truncate">
+                                        {formatAuthors(authorDisplayName, post.coAuthors)}
+                                        {post.organization && (
+                                            <span className="text-fjord ml-1.5 font-bold italic opacity-85">
+                                                · {post.position && `${post.position}, `}{post.organization}
+                                            </span>
+                                        )}
+                                    </p>
+                                    <p className="text-xs text-ink-300 mt-1 flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{dateStr}</span>
+                                        <span className="text-sand-dark/60">·</span>
+                                        <span>⏱️ {readingMinutes} min</span>
+                                    </p>
                                 </div>
+                            </Link>
+                            {post.status === 'published' && session?.id !== authorId && (
+                                <FollowWriterButton
+                                    authorId={authorId}
+                                    authorName={authorDisplayName}
+                                    initialFollowing={initialFollowing}
+                                    initialCount={followerCount}
+                                    compact
+                                />
                             )}
-                            <div>
-                                <p className="text-sm font-semibold text-ink leading-none group-hover:underline">
-                                    {formatAuthors(authorDisplayName, post.coAuthors)}
-                                    {post.organization && (
-                                        <span className="text-fjord ml-1.5 font-bold italic opacity-85">
-                                            · {post.position && `${post.position}, `}{post.organization}
-                                        </span>
-                                    )}
-                                </p>
-                                <p className="text-xs text-ink-300 mt-1 flex flex-wrap items-center gap-2">
-                                    <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{dateStr}</span>
-                                    <span className="text-sand-dark/60">·</span>
-                                    <span>⏱️ {readingMinutes} min</span>
-                                </p>
-                            </div>
-                        </Link>
-                        <div className="flex items-center gap-2.5 ml-auto sm:ml-0">
-                            <span className="flex items-center gap-1 text-xs text-ink-300">
+                        </div>
+                        <div className="flex items-center gap-2 ml-auto sm:ml-0">
+                            <span className="flex items-center gap-1 text-xs text-ink-300 mr-0.5">
                                 <Eye className="w-3.5 h-3.5" />{post.view_count || 0} visninger
                             </span>
+                            {post.status === 'published' && (
+                                <BookmarkButton
+                                    postId={post.id}
+                                    slug={post.slug}
+                                    initialBookmarked={initialBookmarked}
+                                    compact
+                                />
+                            )}
                             <ShareButton title={post.title} />
                         </div>
                     </div>
@@ -462,6 +539,59 @@ export default async function PostPage({ params }: PageProps) {
                 <div className="mt-8 sm:mt-12">
                     <CommentSection postId={post.id} />
                 </div>
+
+                {relatedPosts.length > 0 && (
+                    <section className="mt-14 pt-10 border-t border-sand-dark/40">
+                        <h2 className="font-display text-xl font-bold text-ink mb-5">Les videre</h2>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            {relatedPosts.map(rel => {
+                                const relAuthor = rel.profiles?.username || rel.authorName || 'Anonym';
+                                const relWords = countArticleWords(rel.content || '');
+                                const relMins = estimateReadingMinutes(relWords) || 1;
+                                const relCat = CATEGORY_LABEL[rel.category] || rel.category;
+                                return (
+                                    <Link
+                                        key={rel.slug}
+                                        href={`/posts/${rel.slug}`}
+                                        className="bg-white rounded-2xl border border-sand-dark/40 overflow-hidden shadow-card hover:border-fjord/40 transition-all group flex flex-col"
+                                    >
+                                        <div className="h-28 bg-sand/60 overflow-hidden shrink-0">
+                                            {rel.image_url ? (
+                                                <img
+                                                    src={rel.image_url}
+                                                    alt={rel.title}
+                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                />
+                                            ) : (
+                                                <div className="w-full h-full flex items-center justify-center text-fjord font-display font-bold text-2xl bg-fjord/5">
+                                                    {(rel.title || 'Y')[0].toUpperCase()}
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="p-3.5 flex flex-col flex-1">
+                                            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-300 mb-1">
+                                                {relCat}
+                                            </span>
+                                            <h3 className="font-display font-bold text-sm text-ink leading-snug line-clamp-2 group-hover:text-fjord transition-colors">
+                                                {rel.title}
+                                            </h3>
+                                            <p className="text-[11px] text-ink-300 mt-auto pt-2.5 truncate">
+                                                {relAuthor} · ca. {relMins} min
+                                            </p>
+                                        </div>
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
+
+                <script
+                    type="application/ld+json"
+                    dangerouslySetInnerHTML={{
+                        __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+                    }}
+                />
             </article>
         </div>
     );

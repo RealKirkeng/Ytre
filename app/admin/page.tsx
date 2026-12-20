@@ -8,6 +8,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { AdminReportsModule, ReportItem } from '@/components/admin/AdminReportsModule';
 import { AdminMessagesModule, ContactMessageItem } from '@/components/admin/AdminMessagesModule';
 import { AdminUsersModule, AdminUserItem, VerifierApplicationItem } from '@/components/admin/AdminUsersModule';
+import { AdminCommentsModule, AdminCommentItem } from '@/components/admin/AdminCommentsModule';
+import { AdminLicensingModule, AdminLicensingRequest, AdminLicensingUsageLog } from '@/components/admin/AdminLicensingModule';
 import { AiDisclosureBadge } from '@/components/AiDisclosureBanner';
 import type { AiDisclosure } from '@/lib/constants';
 
@@ -26,7 +28,7 @@ interface Post {
     escalationReason?: string;
 }
 
-type Tab = 'pending' | 'published' | 'unlisted' | 'rejected' | 'reports' | 'messages' | 'users' | 'settings';
+type Tab = 'pending' | 'published' | 'unlisted' | 'rejected' | 'reports' | 'messages' | 'comments' | 'licensing' | 'users' | 'settings';
 
 export default function AdminPage() {
     const { user, loading: authLoading } = useAuth();
@@ -36,9 +38,12 @@ export default function AdminPage() {
     const [videos, setVideos] = useState<any[]>([]);
     const [reports, setReports] = useState<ReportItem[]>([]);
     const [messages, setMessages] = useState<ContactMessageItem[]>([]);
+    const [adminComments, setAdminComments] = useState<AdminCommentItem[]>([]);
+    const [licensingRequests, setLicensingRequests] = useState<AdminLicensingRequest[]>([]);
+    const [licensingUsageLogs, setLicensingUsageLogs] = useState<AdminLicensingUsageLog[]>([]);
     const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
     const [verifierApps, setVerifierApps] = useState<VerifierApplicationItem[]>([]);
-    const [settings, setSettings] = useState<{ isVideoFeatureEnabled: boolean } | null>(null);
+    const [settings, setSettings] = useState<{ isVideoFeatureEnabled: boolean; showMockPosts: boolean } | null>(null);
     const [loading, setLoading] = useState(true);
     const [editId, setEditId] = useState<string | null>(null);
     const [editData, setEditData] = useState({ title: '', subtitle: '', content: '', category: '' });
@@ -51,12 +56,14 @@ export default function AdminPage() {
 
     const fetchPosts = async () => {
         setLoading(true);
-        const [postsRes, settingsRes, videosRes, reportsRes, messagesRes, usersRes, appsRes] = await Promise.all([
+        const [postsRes, settingsRes, videosRes, reportsRes, messagesRes, commentsRes, licensingRes, usersRes, appsRes] = await Promise.all([
             fetch('/api/posts/admin', { cache: 'no-store' }),
             fetch('/api/settings', { cache: 'no-store' }),
             fetch('/api/videos/admin', { cache: 'no-store' }),
             fetch('/api/reports', { cache: 'no-store' }),
             fetch('/api/contact', { cache: 'no-store' }),
+            fetch('/api/comments?admin=1', { cache: 'no-store' }),
+            fetch('/api/admin/licensing', { cache: 'no-store' }),
             fetch('/api/admin/users', { cache: 'no-store' }),
             fetch('/api/verifiers', { cache: 'no-store' }),
         ]);
@@ -65,6 +72,12 @@ export default function AdminPage() {
         if (videosRes.ok) { const data = await videosRes.json(); setVideos(Array.isArray(data) ? data : []); }
         if (reportsRes.ok) { const data = await reportsRes.json(); setReports(Array.isArray(data) ? data : []); }
         if (messagesRes.ok) { const data = await messagesRes.json(); setMessages(Array.isArray(data) ? data : []); }
+        if (commentsRes.ok) { const data = await commentsRes.json(); setAdminComments(Array.isArray(data) ? data : []); }
+        if (licensingRes.ok) {
+            const data = await licensingRes.json();
+            setLicensingRequests(Array.isArray(data?.requests) ? data.requests : []);
+            setLicensingUsageLogs(Array.isArray(data?.usageLogs) ? data.usageLogs : []);
+        }
         if (usersRes.ok) { const data = await usersRes.json(); setAdminUsers(Array.isArray(data) ? data : []); }
         if (appsRes.ok) { const data = await appsRes.json(); setVerifierApps(Array.isArray(data) ? data : []); }
         setLoading(false);
@@ -86,6 +99,23 @@ export default function AdminPage() {
         } else {
             showToast('Kunne ikke oppdatere innstillinger.');
             setSettings(s => s ? { ...s, isVideoFeatureEnabled: !nextVal } : null); // Revert
+        }
+    };
+
+    const toggleMockPosts = async () => {
+        if (!settings) return;
+        const nextVal = settings.showMockPosts === false ? true : false;
+        setSettings(s => s ? { ...s, showMockPosts: nextVal } : null);
+        const res = await fetch('/api/settings', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ showMockPosts: nextVal }),
+        });
+        if (res.ok) {
+            showToast(nextVal ? 'Eksempelartikler vises nå i feeden.' : 'Eksempelartikler er skjult fra feeden.');
+        } else {
+            showToast('Kunne ikke oppdatere innstillinger.');
+            setSettings(s => s ? { ...s, showMockPosts: !nextVal } : null);
         }
     };
 
@@ -227,6 +257,22 @@ export default function AdminPage() {
                             <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'messages' ? 'bg-white/25 text-white' : 'bg-amber-500 text-white'}`}>{unreadMessages.length}</span>
                         )}
                     </button>
+                    <button onClick={() => setTab('comments')}
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'comments' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
+                        <span className="text-base leading-none">💬</span>
+                        Kommentarer
+                        <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'comments' ? 'bg-white/25 text-white' : 'bg-sand-dark/60 text-ink-400'}`}>{adminComments.length}</span>
+                    </button>
+                    <button onClick={() => setTab('licensing')}
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'licensing' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
+                        <span className="text-base leading-none">📰</span>
+                        Lisensiering
+                        {licensingRequests.filter(r => r.status === 'pending').length > 0 && (
+                            <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'licensing' ? 'bg-white/25 text-white' : 'bg-amber-500 text-white'}`}>
+                                {licensingRequests.filter(r => r.status === 'pending').length}
+                            </span>
+                        )}
+                    </button>
                     <button onClick={() => setTab('users')}
                         className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'users' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <span className="text-base leading-none">👥</span>
@@ -254,6 +300,40 @@ export default function AdminPage() {
                     <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-ink-300" /></div>
                 ) : tab === 'settings' ? (
                     <div className="space-y-6">
+                        <div className="bg-white rounded-3xl border border-sand-dark/40 p-8" style={{ boxShadow: '0 4px 24px rgba(26,22,18,0.04)' }}>
+                            <div className="flex items-start gap-4">
+                                <div className="w-12 h-12 rounded-2xl bg-fjord/10 flex items-center justify-center shrink-0 border border-fjord/20">
+                                    <span className="text-2xl leading-none">🧪</span>
+                                </div>
+                                <div className="flex-1">
+                                    <h3 className="font-display font-bold text-lg text-ink">Eksempelartikler (mock-data)</h3>
+                                    <p className="text-sm text-ink-400 mt-1 max-w-[60ch]">
+                                        Vis eller skjul innebygde eksempelartikler i forsiden, kategorier, skribentprofiler, redaksjonsportalen og RSS-feeden. Slå av denne bryteren ved lansering når ekte artikler tar over.
+                                    </p>
+                                </div>
+                                <div className="shrink-0 pt-1 flex items-center gap-3">
+                                    <span className={`text-xs font-bold px-2 py-1 rounded-md border uppercase tracking-widest ${
+                                        settings?.showMockPosts !== false
+                                            ? 'text-green-700 bg-green-50 border-green-200'
+                                            : 'text-slate-600 bg-slate-100 border-slate-200'
+                                    }`}>
+                                        {settings?.showMockPosts !== false ? 'På' : 'Av'}
+                                    </span>
+                                    <button
+                                        onClick={toggleMockPosts}
+                                        aria-label="Slå av eller på eksempelartikler"
+                                        className={`relative w-14 h-8 rounded-full transition-colors flex items-center px-1 ${settings?.showMockPosts !== false ? 'bg-fjord' : 'bg-sand-dark/50'}`}
+                                    >
+                                        <motion.div
+                                            initial={false}
+                                            animate={{ x: settings?.showMockPosts !== false ? 24 : 0 }}
+                                            className="w-6 h-6 bg-white rounded-full shadow-sm"
+                                        />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
                         <div className="bg-white rounded-3xl border border-sand-dark/40 p-8" style={{ boxShadow: '0 4px 24px rgba(26,22,18,0.04)' }}>
                             <div className="flex items-start gap-4 mb-6">
                                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 flex items-center justify-center shrink-0 border border-indigo-500/20">
@@ -285,6 +365,10 @@ export default function AdminPage() {
                     <AdminReportsModule reports={reports} onRefresh={fetchPosts} showToast={showToast} />
                 ) : tab === 'messages' ? (
                     <AdminMessagesModule messages={messages} onRefresh={fetchPosts} showToast={showToast} />
+                ) : tab === 'comments' ? (
+                    <AdminCommentsModule comments={adminComments} onRefresh={fetchPosts} showToast={showToast} />
+                ) : tab === 'licensing' ? (
+                    <AdminLicensingModule requests={licensingRequests} usageLogs={licensingUsageLogs} />
                 ) : tab === 'users' ? (
                     <AdminUsersModule
                         users={adminUsers}

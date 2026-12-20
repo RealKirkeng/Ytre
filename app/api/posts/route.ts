@@ -20,6 +20,7 @@ import {
     createNotification,
     flushNotificationsToKV,
 } from '@/lib/notifications-store.server';
+import { syncEngagementFromKV, getFollowerIds } from '@/lib/engagement-store.server';
 import type { AiDisclosure, AiDisclosureLevel } from '@/lib/constants';
 
 const VALID_STATUSES = ['published', 'pending', 'rejected', 'draft', 'unlisted'] as const;
@@ -362,6 +363,23 @@ export async function PATCH(req: NextRequest) {
                         shouldFlushNotifs = true;
                     }
                     revalidatePath(`/posts/${updated.replyTo.slug}`);
+                }
+                if (updated.authorId) {
+                    await syncEngagementFromKV();
+                    const followerIds = getFollowerIds(updated.authorId);
+                    for (const followerId of followerIds) {
+                        if (followerId === user.id) continue;
+                        createNotification({
+                            userId: followerId,
+                            type: 'followed_post',
+                            title: `${updated.authorName} publiserte et nytt innlegg`,
+                            message: `«${updated.title}»`,
+                            href: `/posts/${updated.slug}`,
+                            actorName: updated.authorName,
+                            dedupeKey: `followed_post:${updated.id}:${followerId}`,
+                        });
+                        shouldFlushNotifs = true;
+                    }
                 }
             } else if (updated.status === 'rejected' && updated.authorId && updated.authorId !== user.id) {
                 createNotification({

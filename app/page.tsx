@@ -75,7 +75,7 @@ async function getLocalPosts(
     }
 
     let filteredMock: Post[] = [];
-    if (!audience && !angle && !level && !orgLevel && !hasSources) {
+    if (getSettings().showMockPosts !== false && !audience && !angle && !level && !orgLevel && !hasSources) {
         filteredMock = MOCK_POSTS.filter(p => {
             if (category && p.category !== category) return false;
             if (region && !p.regions?.some(r => r.id === region)) return false;
@@ -216,12 +216,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 <footer className="border-t border-sand-dark/40 py-12 px-4 bg-sand rounded-t-[3rem] relative z-10">
                     <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
                         <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-bold"
-                                style={{ backgroundColor: 'var(--btn-color)' }}>Y</div>
+                            <img src="/ytre-logo.png" alt="Ytre" className="ytre-logo-mark w-6 h-6 object-contain shrink-0" />
                             <span className="font-display font-bold text-ink text-sm">Ytre</span>
                         </div>
                         <p className="text-ink-300 text-sm">© 2026 · Fri ytring for unge norske stemmer</p>
                         <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-5 text-xs text-ink-300">
+                            <a href="/feed.xml" className="hover:text-ink transition-colors">RSS</a>
                             <Link href="/kontakt" className="hover:text-ink transition-colors">Kontakt</Link>
                             <Link href="/personvern" className="hover:text-ink transition-colors">Personvern</Link>
                             <Link href="/vilkar" className="hover:text-ink transition-colors">Vilkår</Link>

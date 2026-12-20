@@ -155,7 +155,7 @@ export default function SendVideoPage() {
                                     <textarea
                                         value={description} onChange={e => setDescription(e.target.value)}
                                         className="input-nordic w-full text-sm resize-none"
-                                        placeholder="Legg til litt kontekst om videoen The..."
+                                        placeholder="Legg til litt kontekst om videoen..."
                                         rows={4}
                                         maxLength={300}
                                     />

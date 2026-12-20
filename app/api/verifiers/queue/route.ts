@@ -17,6 +17,7 @@ import {
     createNotification,
     flushNotificationsToKV,
 } from '@/lib/notifications-store.server';
+import { syncEngagementFromKV, getFollowerIds } from '@/lib/engagement-store.server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -205,6 +206,22 @@ export async function POST(req: NextRequest) {
                     });
                 }
                 revalidatePath(`/posts/${updated.replyTo.slug}`);
+            }
+            if (updated.authorId) {
+                await syncEngagementFromKV();
+                const followerIds = getFollowerIds(updated.authorId);
+                for (const followerId of followerIds) {
+                    if (followerId === user.id) continue;
+                    createNotification({
+                        userId: followerId,
+                        type: 'followed_post',
+                        title: `${updated.authorName} publiserte et nytt innlegg`,
+                        message: `«${updated.title}»`,
+                        href: `/posts/${updated.slug}`,
+                        actorName: updated.authorName,
+                        dedupeKey: `followed_post:${updated.id}:${followerId}`,
+                    });
+                }
             }
             revalidatePath('/');
             revalidatePath(`/posts/${updated.slug}`);

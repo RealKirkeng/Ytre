@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken, seedTestUser } from '@/lib/local-auth.server';
-import { getEnrichedPosts, syncStoreFromKV } from '@/lib/local-store.server';
+import { getEnrichedPosts, getSettings, syncStoreFromKV } from '@/lib/local-store.server';
 import {
     syncLicensingFromKV,
     getApprovedPostIdsForRequester,
@@ -35,10 +35,12 @@ export async function GET(req: NextRequest) {
         seenSlugs.add(p.slug);
         combined.push({ raw: p, isDemo: false });
     }
-    for (const mp of MOCK_POSTS) {
-        if (seenSlugs.has(mp.slug)) continue;
-        seenSlugs.add(mp.slug);
-        combined.push({ raw: mp, isDemo: true });
+    if (getSettings().showMockPosts !== false) {
+        for (const mp of MOCK_POSTS) {
+            if (seenSlugs.has(mp.slug)) continue;
+            seenSlugs.add(mp.slug);
+            combined.push({ raw: mp, isDemo: true });
+        }
     }
 
     const approvedIds = getApprovedPostIdsForRequester(user.id);

@@ -1,5 +1,7 @@
+import fs from 'fs';
+import path from 'path';
 import { ImageResponse } from 'next/og';
-import { getEnrichedPostBySlug, syncStoreFromKV } from '@/lib/local-store.server';
+import { getEnrichedPostBySlug, getSettings, syncStoreFromKV } from '@/lib/local-store.server';
 import { getMockPostBySlug } from '@/lib/mock-posts';
 import { CATEGORY_LABEL, getAiDisclosureMeta } from '@/lib/constants';
 import { countArticleWords, estimateReadingMinutes } from '@/lib/text-utils';
@@ -9,12 +11,26 @@ export const alt = 'Ytre artikkel';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
+let cachedLogoDataUri: string | null | undefined;
+function getLogoDataUri(): string | null {
+    if (cachedLogoDataUri !== undefined) return cachedLogoDataUri;
+    try {
+        const buf = fs.readFileSync(path.join(process.cwd(), 'public', 'ytre-logo.png'));
+        cachedLogoDataUri = `data:image/png;base64,${buf.toString('base64')}`;
+    } catch {
+        cachedLogoDataUri = null;
+    }
+    return cachedLogoDataUri;
+}
+
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = await params;
     await syncStoreFromKV();
     const local = getEnrichedPostBySlug(slug, false);
-    const mock = !local ? getMockPostBySlug(slug) : undefined;
+    const showMock = getSettings().showMockPosts !== false;
+    const mock = !local && showMock ? getMockPostBySlug(slug) : undefined;
     const post: any = local || mock;
+    const logoDataUri = getLogoDataUri();
 
     if (!post) {
         return new ImageResponse(
@@ -32,23 +48,27 @@ export default async function Image({ params }: { params: Promise<{ slug: string
                     }}
                 >
                     <div style={{ display: 'flex', alignItems: 'center' }}>
-                        <div
-                            style={{
-                                width: '48px',
-                                height: '48px',
-                                borderRadius: '999px',
-                                backgroundColor: '#123458',
-                                color: '#FFFFFF',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: '26px',
-                                fontWeight: 700,
-                                marginRight: '14px',
-                            }}
-                        >
-                            Y
-                        </div>
+                        {logoDataUri ? (
+                            <img src={logoDataUri} width={48} height={48} alt="" style={{ objectFit: 'contain', marginRight: '14px' }} />
+                        ) : (
+                            <div
+                                style={{
+                                    width: '48px',
+                                    height: '48px',
+                                    borderRadius: '999px',
+                                    backgroundColor: '#123458',
+                                    color: '#FFFFFF',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: '26px',
+                                    fontWeight: 700,
+                                    marginRight: '14px',
+                                }}
+                            >
+                                Y
+                            </div>
+                        )}
                         <div style={{ fontSize: '30px', fontWeight: 700, color: '#1A1612', display: 'flex' }}>Ytre</div>
                     </div>
                     <div style={{ fontSize: '56px', fontWeight: 800, color: '#1A1612', display: 'flex' }}>
@@ -119,23 +139,27 @@ export default async function Image({ params }: { params: Promise<{ slug: string
                             }}
                         >
                             <div style={{ display: 'flex', alignItems: 'center' }}>
-                                <div
-                                    style={{
-                                        width: '44px',
-                                        height: '44px',
-                                        borderRadius: '999px',
-                                        backgroundColor: '#123458',
-                                        color: '#FFFFFF',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        fontSize: '24px',
-                                        fontWeight: 800,
-                                        marginRight: '12px',
-                                    }}
-                                >
-                                    Y
-                                </div>
+                                {logoDataUri ? (
+                                    <img src={logoDataUri} width={44} height={44} alt="" style={{ objectFit: 'contain', marginRight: '12px' }} />
+                                ) : (
+                                    <div
+                                        style={{
+                                            width: '44px',
+                                            height: '44px',
+                                            borderRadius: '999px',
+                                            backgroundColor: '#123458',
+                                            color: '#FFFFFF',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            fontSize: '24px',
+                                            fontWeight: 800,
+                                            marginRight: '12px',
+                                        }}
+                                    >
+                                        Y
+                                    </div>
+                                )}
                                 <div style={{ fontSize: '26px', fontWeight: 700, color: '#1A1612', display: 'flex' }}>
                                     Ytre
                                 </div>
