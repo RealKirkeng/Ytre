@@ -13,6 +13,7 @@ import {
     Archive,
     CheckCheck,
     Newspaper,
+    UserCheck,
 } from 'lucide-react';
 
 interface NotificationItem {
@@ -28,7 +29,8 @@ interface NotificationItem {
         | 'licensing_request'
         | 'licensing_approved'
         | 'licensing_rejected'
-        | 'licensing_used';
+        | 'licensing_used'
+        | 'role_granted';
     title: string;
     message: string;
     href: string;
@@ -51,6 +53,8 @@ function renderIcon(type: NotificationItem['type']) {
         case 'post_published':
         case 'licensing_approved':
             return <CheckCircle2 className={cls} />;
+        case 'role_granted':
+            return <UserCheck className={cls} />;
         case 'post_rejected':
         case 'licensing_rejected':
             return <XCircle className={cls} />;

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, UserPlus, Newspaper } from 'lucide-react';
+import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, UserPlus, Newspaper, UserCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { NotificationBell } from '@/components/NotificationBell';
 
@@ -364,6 +364,17 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                                     <Settings className="w-4 h-4 text-ink-400 shrink-0" />
                                                     <span>Innstillinger</span>
                                                 </Link>
+
+                                                {(user.isVerifier || user.isAdmin) && (
+                                                    <Link
+                                                        href="/verifisering"
+                                                        onClick={() => setProfileOpen(false)}
+                                                        className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
+                                                    >
+                                                        <UserCheck className="w-4 h-4 text-ink-400 shrink-0" />
+                                                        <span>Debattvert</span>
+                                                    </Link>
+                                                )}
 
                                                 {(user.isEditorial || user.isAdmin) && (
                                                     <Link

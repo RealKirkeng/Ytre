@@ -11,6 +11,7 @@ export interface AuthUser {
     font?: 'default' | 'serif' | 'opensans' | 'hyperlegible' | 'comic';
     isAdmin: boolean;
     isEditorial?: boolean;
+    isVerifier?: boolean;
     bio?: string;
     headline?: string;
     location?: string;

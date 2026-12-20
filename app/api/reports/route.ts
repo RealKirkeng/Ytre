@@ -34,6 +34,14 @@ export async function GET(req: NextRequest) {
 // ── POST: Public / Auth — Submit a new illegal content report ──────────────────
 export async function POST(req: NextRequest) {
     try {
+        const { checkRateLimit } = await import('@/lib/rate-limit.server');
+        const rl = checkRateLimit(req, 'reports', 10, 15 * 60 * 1000);
+        if (!rl.allowed) {
+            return NextResponse.json(
+                { error: 'For mange forespørsler. Vent litt og prøv igjen.' },
+                { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+            );
+        }
         await Promise.allSettled([syncReportsFromKV(), syncStoreFromKV()]);
         const body = await req.json();
         const {

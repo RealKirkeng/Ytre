@@ -45,6 +45,7 @@ export interface LocalUser {
     createdAt: string;
     isAdmin: boolean;
     isEditorial?: boolean;
+    isVerifier?: boolean;
 }
 
 export interface PublicUserProfile {
@@ -68,6 +69,7 @@ export interface SessionUser {
     font?: 'default' | 'serif' | 'opensans' | 'hyperlegible' | 'comic';
     isAdmin: boolean;
     isEditorial?: boolean;
+    isVerifier?: boolean;
 }
 
 // ── File helpers ──────────────────────────────────────────────────────────────
@@ -187,9 +189,31 @@ export async function seedTestUser(): Promise<void> {
             createdAt: new Date().toISOString(),
             isAdmin: false,
             isEditorial: true,
+            isVerifier: false,
         });
         changed = true;
         console.log('[auth] Seeded redaksjon@test.no (editorial)');
+    }
+
+    if (!users.some(u => u.email === 'debattvert@test.no')) {
+        const verifierHash = await bcrypt.hash('debattvert', 10);
+        users.push({
+            id: crypto.randomUUID(),
+            email: 'debattvert@test.no',
+            name: 'Debattvert Test',
+            firstName: 'Debattvert',
+            lastName: 'Test',
+            headline: 'Frivillig debattvert på Ytre',
+            bio: 'Testkonto for debattvert med tilgang til verifiseringskøen.',
+            avatarUrl: 'https://api.dicebear.com/8.x/initials/svg?seed=DT&backgroundColor=4A6F88',
+            passwordHash: verifierHash,
+            createdAt: new Date().toISOString(),
+            isAdmin: false,
+            isEditorial: false,
+            isVerifier: true,
+        });
+        changed = true;
+        console.log('[auth] Seeded debattvert@test.no (verifier)');
     }
 
     if (changed) {
@@ -221,6 +245,7 @@ export async function createUser(
         createdAt: new Date().toISOString(),
         isAdmin: false,
         isEditorial: false,
+        isVerifier: false,
     };
     users.push(user);
     await writeUsers(users);
@@ -234,11 +259,40 @@ export async function updateUser(userId: string, data: Partial<LocalUser>): Prom
     if (idx === -1) throw new Error('Fant ikke bruker.');
 
     // Don't allow updating sensitive fields via this helper
-    const { passwordHash: _, email: __, id: ___, isAdmin: ____, isEditorial: _____, ...updateData } = data;
+    const {
+        passwordHash: _,
+        email: __,
+        id: ___,
+        isAdmin: ____,
+        isEditorial: _____,
+        isVerifier: ______,
+        ...updateData
+    } = data;
 
     users[idx] = { ...users[idx], ...updateData };
     await writeUsers(users);
     return users[idx];
+}
+
+export async function adminUpdateUserRoles(
+    userId: string,
+    roles: { isAdmin?: boolean; isEditorial?: boolean; isVerifier?: boolean }
+): Promise<Omit<LocalUser, 'passwordHash'> | null> {
+    await syncUsersFromKV(true);
+    const users = readUsers();
+    const idx = users.findIndex(u => u.id === userId);
+    if (idx === -1) return null;
+
+    const updated: LocalUser = {
+        ...users[idx],
+        ...(roles.isAdmin !== undefined ? { isAdmin: Boolean(roles.isAdmin) } : {}),
+        ...(roles.isEditorial !== undefined ? { isEditorial: Boolean(roles.isEditorial) } : {}),
+        ...(roles.isVerifier !== undefined ? { isVerifier: Boolean(roles.isVerifier) } : {}),
+    };
+    users[idx] = updated;
+    await writeUsers(users);
+    const { passwordHash: _, ...safe } = updated;
+    return safe;
 }
 
 export async function authenticateUser(
@@ -258,6 +312,11 @@ export function getAllUsers(): Omit<LocalUser, 'passwordHash'>[] {
 
 export function getUserById(id: string): LocalUser | null {
     return readUsers().find(u => u.id === id) || null;
+}
+
+export function getUserByEmail(email: string): LocalUser | null {
+    const normalized = email.trim().toLowerCase();
+    return readUsers().find(u => u.email.toLowerCase() === normalized) || null;
 }
 
 export function getPublicUserProfile(idOrName: string): PublicUserProfile | null {
@@ -326,6 +385,7 @@ export async function signToken(user: LocalUser): Promise<string> {
         font: user.font,
         isAdmin: user.isAdmin,
         isEditorial: Boolean(user.isEditorial),
+        isVerifier: Boolean(user.isVerifier),
     })
         .setProtectedHeader({ alg: 'HS256' })
         .setIssuedAt()

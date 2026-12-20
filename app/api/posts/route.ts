@@ -109,12 +109,23 @@ export async function POST(req: NextRequest) {
         const {
             title, subtitle, content, category, image_url, regions, audience, angle,
             readingLevel, sources, imageCaption, photographer, organization, position,
-            orgLevel, coAuthors, allowLicensing, replyTo, aiDisclosure,
+            orgLevel, coAuthors, allowLicensing, replyTo, aiDisclosure, status: requestedStatus,
         } = body;
-        if (!title?.trim()) return NextResponse.json({ error: 'Tittel er påkrevd.' }, { status: 400 });
-        if (!content?.trim()) return NextResponse.json({ error: 'Innhold er påkrevd.' }, { status: 400 });
-        if (!category) return NextResponse.json({ error: 'Kategori er påkrevd.' }, { status: 400 });
-        if (content.length < 50) return NextResponse.json({ error: 'Artikkelen er for kort (min. 50 tegn).' }, { status: 400 });
+        const targetStatus: 'draft' | 'pending' = requestedStatus === 'draft' ? 'draft' : 'pending';
+        const rawTitle = typeof title === 'string' ? title.trim() : '';
+        const rawContent = typeof content === 'string' ? content.trim() : '';
+        const strippedLen = rawContent.replace(/:::image:\{[\s\S]*?\}:::/g, '').trim().length;
+
+        if (targetStatus === 'draft') {
+            if (!rawTitle && !rawContent) {
+                return NextResponse.json({ error: 'Skriv en tittel eller litt tekst før du lagrer utkastet.' }, { status: 400 });
+            }
+        } else {
+            if (!rawTitle) return NextResponse.json({ error: 'Tittel er påkrevd.' }, { status: 400 });
+            if (!rawContent) return NextResponse.json({ error: 'Innhold er påkrevd.' }, { status: 400 });
+            if (!category) return NextResponse.json({ error: 'Kategori er påkrevd.' }, { status: 400 });
+            if (strippedLen < 50) return NextResponse.json({ error: 'Artikkelen er for kort (min. 50 tegn).' }, { status: 400 });
+        }
 
         let processedImageUrl = image_url;
         try {
@@ -123,22 +134,23 @@ export async function POST(req: NextRequest) {
             console.warn('[POST /api/posts] Could not process cover image file on disk:', err);
         }
 
-        let processedContent = content.trim();
+        let processedContent = rawContent;
         try {
-            processedContent = await processContentImages(content.trim());
+            processedContent = rawContent ? await processContentImages(rawContent) : '';
         } catch (err) {
             console.warn('[POST /api/posts] Could not process inline images on disk:', err);
         }
 
         const cleanReplyTo = sanitizeReplyTo(replyTo);
         const cleanAiDisclosure = sanitizeAiDisclosure(aiDisclosure);
+        const effectiveTitle = rawTitle || 'Uten tittel';
 
         const post = createPost({
-            slug: generateSlug(title),
-            title: title.trim(),
+            slug: generateSlug(effectiveTitle),
+            title: effectiveTitle,
             subtitle: subtitle?.trim() || undefined,
             content: processedContent,
-            category,
+            category: category || '',
             image_url: processedImageUrl || undefined,
             regions: regions || undefined,
             audience: audience || undefined,
@@ -154,7 +166,7 @@ export async function POST(req: NextRequest) {
             allowLicensing: Boolean(allowLicensing),
             replyTo: cleanReplyTo,
             aiDisclosure: cleanAiDisclosure,
-            status: 'pending',     // ← awaiting admin approval
+            status: targetStatus,
             authorId: user.id,
             authorName: user.name,
         });
@@ -166,9 +178,11 @@ export async function POST(req: NextRequest) {
                 { status: 503 }
             );
         }
-        revalidatePath('/');
-        revalidatePath('/admin');
-        return NextResponse.json({ slug: post.slug, id: post.id, status: 'pending' }, { status: 201 });
+        if (targetStatus === 'pending') {
+            revalidatePath('/');
+            revalidatePath('/admin');
+        }
+        return NextResponse.json({ slug: post.slug, id: post.id, status: targetStatus }, { status: 201 });
     } catch (err: any) {
         console.error('[POST /api/posts fatal error]:', err);
         return NextResponse.json(
@@ -220,7 +234,11 @@ export async function PATCH(req: NextRequest) {
     const user = token ? await verifyToken(token) : null;
     if (!user) return NextResponse.json({ error: 'Ikke logget inn.' }, { status: 401 });
 
-    const { id, title, content, category, subtitle, image_url, regions, status, organization, position, orgLevel, coAuthors, allowLicensing, aiDisclosure } = await req.json();
+    const {
+        id, title, content, category, subtitle, image_url, imageCaption, photographer,
+        regions, audience, angle, readingLevel, sources, status,
+        organization, position, orgLevel, coAuthors, allowLicensing, aiDisclosure, replyTo,
+    } = await req.json();
     if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
     try {
@@ -235,26 +253,53 @@ export async function PATCH(req: NextRequest) {
         const prevStatus = post.status;
 
         const updates: Record<string, any> = {};
-        if (title !== undefined) updates.title = title.trim();
-        if (content !== undefined) updates.content = await processContentImages(content.trim());
+        if (title !== undefined) updates.title = typeof title === 'string' ? title.trim() : '';
+        if (content !== undefined) {
+            const trimmedContent = typeof content === 'string' ? content.trim() : '';
+            updates.content = trimmedContent ? await processContentImages(trimmedContent) : '';
+        }
         if (category !== undefined) updates.category = category;
-        if (subtitle !== undefined) updates.subtitle = subtitle.trim();
+        if (subtitle !== undefined) updates.subtitle = typeof subtitle === 'string' ? subtitle.trim() : '';
 
-        if (image_url !== undefined) {
+        if (image_url === '' || image_url === null) {
+            updates.image_url = undefined;
+        } else if (image_url !== undefined) {
             updates.image_url = await processBase64Image(image_url, 'post');
         }
 
+        if (imageCaption !== undefined) updates.imageCaption = typeof imageCaption === 'string' ? imageCaption.trim() || undefined : undefined;
+        if (photographer !== undefined) updates.photographer = typeof photographer === 'string' ? photographer.trim() || undefined : undefined;
         if (regions !== undefined) updates.regions = regions;
-        if (organization !== undefined) updates.organization = organization;
-        if (position !== undefined) updates.position = position;
-        if (orgLevel !== undefined) updates.orgLevel = orgLevel;
+        if (audience !== undefined) updates.audience = audience;
+        if (angle !== undefined) updates.angle = angle || undefined;
+        if (readingLevel !== undefined) updates.readingLevel = readingLevel || undefined;
+        if (sources !== undefined) updates.sources = sources;
+        if (organization !== undefined) updates.organization = typeof organization === 'string' ? organization.trim() || undefined : undefined;
+        if (position !== undefined) updates.position = typeof position === 'string' ? position.trim() || undefined : undefined;
+        if (orgLevel !== undefined) updates.orgLevel = orgLevel || undefined;
         if (coAuthors !== undefined) updates.coAuthors = coAuthors;
         if (allowLicensing !== undefined) updates.allowLicensing = allowLicensing;
         if (aiDisclosure !== undefined) updates.aiDisclosure = sanitizeAiDisclosure(aiDisclosure);
+        if (replyTo !== undefined) updates.replyTo = replyTo === null ? undefined : sanitizeReplyTo(replyTo);
 
         if (status !== undefined) {
             if (!VALID_STATUSES.includes(status)) {
                 return NextResponse.json({ error: 'Ugyldig status.' }, { status: 400 });
+            }
+            if (prevStatus === 'draft' && status === 'pending') {
+                const nextTitle = (updates.title ?? post.title ?? '').trim();
+                const nextCategory = (updates.category ?? post.category ?? '').trim();
+                const nextContent = (updates.content ?? post.content ?? '').trim();
+                const strippedLen = nextContent.replace(/:::image:\{[\s\S]*?\}:::/g, '').trim().length;
+                if (!nextTitle || nextTitle === 'Uten tittel') {
+                    return NextResponse.json({ error: 'Legg til en tittel før innsending.' }, { status: 400 });
+                }
+                if (!nextCategory) {
+                    return NextResponse.json({ error: 'Velg en kategori før innsending.' }, { status: 400 });
+                }
+                if (strippedLen < 50) {
+                    return NextResponse.json({ error: 'Artikkelen er for kort (min. 50 tegn).' }, { status: 400 });
+                }
             }
             if (user.isAdmin) {
                 updates.status = status;

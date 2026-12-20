@@ -9,6 +9,7 @@ import {
     deleteContactMessage,
     type ContactMessageStatus,
 } from '@/lib/contact-store.server';
+import { checkRateLimit } from '@/lib/rate-limit.server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,13 @@ const VALID_STATUSES: ContactMessageStatus[] = ['unread', 'read', 'replied'];
 // POST — public contact form submission
 export async function POST(req: NextRequest) {
     try {
+        const rl = checkRateLimit(req, 'contact', 8, 15 * 60 * 1000);
+        if (!rl.allowed) {
+            return NextResponse.json(
+                { error: 'For mange forespørsler. Vent litt og prøv igjen.' },
+                { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+            );
+        }
         await syncContactMessagesFromKV();
         const body = await req.json();
         const name = typeof body?.name === 'string' ? body.name.trim() : '';

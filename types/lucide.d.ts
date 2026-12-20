@@ -93,4 +93,9 @@ declare module 'lucide-react' {
     export const Unlock: Icon;
     export const BadgeCheck: Icon;
     export const SendHorizontal: Icon;
+    export const Save: Icon;
+    export const Flag: Icon;
+    export const ThumbsUp: Icon;
+    export const UserCheck: Icon;
+    export const ShieldAlert: Icon;
 }

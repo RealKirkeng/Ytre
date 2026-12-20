@@ -35,6 +35,15 @@ export interface PostReplyTarget {
     stance?: ReplyStance;
 }
 
+export interface VerificationVote {
+    verifierId: string;
+    verifierName: string;
+    decision: 'approve' | 'reject';
+    reason?: 'reklame' | 'personhets' | 'hatytring' | 'annet';
+    note?: string;
+    createdAt: string;
+}
+
 export interface LocalPost {
     id: string;
     slug: string;
@@ -65,6 +74,9 @@ export interface LocalPost {
     allowLicensing?: boolean;
     replyTo?: PostReplyTarget;
     aiDisclosure?: AiDisclosure;
+    verificationVotes?: VerificationVote[];
+    escalatedToAdmin?: boolean;
+    escalationReason?: string;
     reactions?: Record<string, string[]>; // { reactionType: [userId1, userId2] }
 }
 

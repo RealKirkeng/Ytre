@@ -11,7 +11,7 @@ import {
     ChevronDown, Map, Users, Tag, BookOpen, Link2, Clock, Check,
     UserPlus, AlignLeft, AlignCenter, AlignRight, Maximize2,
     ImageIcon, CornerDownRight, Camera, Bot, Sparkles,
-    SlidersHorizontal, FileText, Info,
+    SlidersHorizontal, FileText, Info, Save,
 } from 'lucide-react';
 import { NorwayMap, GeoFeature, GeoMode } from '@/components/NorwayMap';
 import { type InlineImageData } from '@/components/ArticleInlineImage';
@@ -1090,7 +1090,12 @@ function SkrivPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const svarSlug = searchParams.get('svar');
-    const draftKey = svarSlug ? `ytre_draft_reply_${svarSlug}` : 'ytre_draft_v1';
+    const redigerId = searchParams.get('rediger');
+    const draftKey = redigerId
+        ? `ytre_draft_edit_${redigerId}`
+        : svarSlug
+        ? `ytre_draft_reply_${svarSlug}`
+        : 'ytre_draft_v1';
     const { user } = useAuth();
     const editorRef = useRef<HTMLDivElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
@@ -1098,6 +1103,15 @@ function SkrivPageContent() {
     const savedRangeRef = useRef<Range | null>(null);
     const editingFigureRef = useRef<HTMLElement | null>(null);
     const wasPreviewRef = useRef(false);
+    const pendingHydrateRef = useRef<string | null>(null);
+    const loadedPostIdRef = useRef<string | null>(null);
+
+    const [editingPostId, setEditingPostId] = useState<string | null>(null);
+    const [editingPostStatus, setEditingPostStatus] = useState<string | null>(null);
+    const [loadingPost, setLoadingPost] = useState(Boolean(redigerId));
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [savingDraft, setSavingDraft] = useState(false);
+    const [cloudSavedAt, setCloudSavedAt] = useState<string | null>(null);
 
     const [title, setTitle] = useState('');
     const [subtitle, setSubtitle] = useState('');
@@ -1232,8 +1246,98 @@ function SkrivPageContent() {
         return () => { active = false; };
     }, [svarSlug]);
 
-    // Restore saved draft from localStorage once on mount
+    // Fetch existing post/draft when ?rediger=<id> is present
     useEffect(() => {
+        if (!redigerId) {
+            loadedPostIdRef.current = null;
+            setLoadingPost(false);
+            setLoadError(null);
+            return;
+        }
+        if (loadedPostIdRef.current === redigerId) {
+            setLoadingPost(false);
+            setLoadError(null);
+            return;
+        }
+        let active = true;
+        setLoadingPost(true);
+        setLoadError(null);
+        fetch(`/api/posts/${encodeURIComponent(redigerId)}`)
+            .then(async res => {
+                const data = await res.json().catch(() => null);
+                if (!res.ok) {
+                    throw new Error(data?.error || 'Kunne ikke laste innlegget.');
+                }
+                return data;
+            })
+            .then(post => {
+                if (!active || !post?.id) return;
+                loadedPostIdRef.current = post.id;
+                setEditingPostId(post.id);
+                setEditingPostStatus(post.status || 'draft');
+                setTitle(post.status === 'draft' && post.title === 'Uten tittel' ? '' : (post.title || ''));
+                setSubtitle(post.subtitle || '');
+                const loadedContent = typeof post.content === 'string' ? post.content : '';
+                setContent(loadedContent);
+                pendingHydrateRef.current = loadedContent;
+                setCategory(post.category || '');
+                setImagePreview(post.image_url || null);
+                setImageCaption(post.imageCaption || '');
+                setPhotographer(post.photographer || '');
+                setImageAgreed(Boolean(post.image_url));
+                setRegions(Array.isArray(post.regions) ? post.regions : []);
+                setAudience(Array.isArray(post.audience) ? post.audience : []);
+                setAngle(post.angle || '');
+                setReadingLevel(post.readingLevel || '');
+                setSources(Array.isArray(post.sources) ? post.sources : []);
+                setOrganization(post.organization || '');
+                setPosition(post.position || '');
+                setOrgLevel(post.orgLevel || '');
+                setCoAuthors(Array.isArray(post.coAuthors) ? post.coAuthors : []);
+                setAllowLicensing(Boolean(post.allowLicensing));
+                if (post.aiDisclosure && typeof post.aiDisclosure.level === 'string') {
+                    setAiDisclosure({
+                        level: post.aiDisclosure.level,
+                        tool: typeof post.aiDisclosure.tool === 'string' ? post.aiDisclosure.tool : undefined,
+                        note: typeof post.aiDisclosure.note === 'string' ? post.aiDisclosure.note : undefined,
+                        humanReviewed: Boolean(post.aiDisclosure.humanReviewed),
+                    });
+                } else {
+                    setAiDisclosure(DEFAULT_AI_DISCLOSURE);
+                }
+                if (post.replyTo && post.replyTo.slug) {
+                    setReplyTarget({
+                        postId: post.replyTo.postId || '',
+                        slug: post.replyTo.slug,
+                        title: post.replyTo.title || '',
+                        authorName: post.replyTo.authorName || 'Anonym',
+                    });
+                    if (
+                        post.replyTo.stance === 'motinnlegg' ||
+                        post.replyTo.stance === 'tilsvar' ||
+                        post.replyTo.stance === 'stotte'
+                    ) {
+                        setReplyStance(post.replyTo.stance);
+                    }
+                }
+                setDraftRestored(false);
+                draftLoadedRef.current = true;
+            })
+            .catch((err: any) => {
+                if (!active) return;
+                const msg = err?.message || 'Kunne ikke laste innlegget for redigering.';
+                setLoadError(msg);
+                showToast(msg, 'error');
+            })
+            .finally(() => {
+                if (active) setLoadingPost(false);
+            });
+        return () => { active = false; };
+    }, [redigerId]);
+
+    // Restore saved draft from localStorage once on mount (only for new articles/replies)
+    useEffect(() => {
+        if (redigerId) return;
         if (draftLoadedRef.current) return;
         draftLoadedRef.current = true;
         try {
@@ -1276,7 +1380,16 @@ function SkrivPageContent() {
         } catch {
             // ignore corrupted draft
         }
-    }, [draftKey]);
+    }, [draftKey, redigerId]);
+
+    // Hydrate editor DOM once after server post loads (and editor mounts)
+    useEffect(() => {
+        if (loadingPost || preview || submitted) return;
+        if (pendingHydrateRef.current !== null && editorRef.current) {
+            editorRef.current.innerHTML = contentToHtml(pendingHydrateRef.current);
+            pendingHydrateRef.current = null;
+        }
+    }, [loadingPost, preview, submitted]);
 
     // Re-hydrate editor HTML only when returning from preview mode (never during live typing)
     useEffect(() => {
@@ -1290,9 +1403,9 @@ function SkrivPageContent() {
         }
     }, [preview, submitted, content]);
 
-    // Debounced auto-save to localStorage
+    // Debounced auto-save to localStorage (only when not editing a server-saved post)
     useEffect(() => {
-        if (!draftLoadedRef.current || submitted) return;
+        if (!draftLoadedRef.current || submitted || redigerId || editingPostId || loadingPost) return;
         const hasAnything = Boolean(title.trim() || subtitle.trim() || content.trim());
         if (!hasAnything) return;
         const timer = setTimeout(() => {
@@ -1311,7 +1424,7 @@ function SkrivPageContent() {
         }, 600);
         return () => clearTimeout(timer);
     }, [
-        draftKey, submitted, title, subtitle, content, category, regions, audience,
+        draftKey, submitted, redigerId, editingPostId, loadingPost, title, subtitle, content, category, regions, audience,
         angle, readingLevel, sources, organization, position, orgLevel, coAuthors,
         allowLicensing, aiDisclosure, replyStance,
     ]);
@@ -1507,6 +1620,133 @@ function SkrivPageContent() {
         }
     };
 
+    const isEditingExisting = Boolean(editingPostId && editingPostStatus && editingPostStatus !== 'draft');
+
+    const buildPostPayload = (forPatch: boolean) => ({
+        title: title.trim(),
+        subtitle: subtitle.trim(),
+        content: content.trim(),
+        category,
+        image_url: forPatch ? (imagePreview || '') : (imagePreview || undefined),
+        imageCaption: forPatch ? (imageCaption.trim() || '') : (imageCaption.trim() || undefined),
+        photographer: forPatch ? (photographer.trim() || '') : (photographer.trim() || undefined),
+        regions: regions.length ? regions : (forPatch ? [] : undefined),
+        audience: audience.length ? audience : (forPatch ? [] : undefined),
+        angle: angle || (forPatch ? '' : undefined),
+        readingLevel: readingLevel || (forPatch ? '' : undefined),
+        sources: sources.length ? sources : (forPatch ? [] : undefined),
+        organization: organization.trim() || (forPatch ? '' : undefined),
+        position: position.trim() || (forPatch ? '' : undefined),
+        orgLevel: orgLevel || (forPatch ? '' : undefined),
+        coAuthors: coAuthors.length ? coAuthors : (forPatch ? [] : undefined),
+        allowLicensing,
+        aiDisclosure,
+        replyTo: replyTarget
+            ? {
+                  postId: replyTarget.postId,
+                  slug: replyTarget.slug,
+                  title: replyTarget.title,
+                  authorName: replyTarget.authorName,
+                  stance: replyStance,
+              }
+            : (forPatch ? null : undefined),
+    });
+
+    const handleSaveCloudDraft = async () => {
+        if (!user) {
+            showToast('Logg inn for å lagre utkast på kontoen din', 'error');
+            return;
+        }
+        if (!title.trim() && !content.trim()) {
+            showToast('Skriv en tittel eller litt tekst før du lagrer utkastet', 'error');
+            return;
+        }
+        setSavingDraft(true);
+        try {
+            const isUpdating = Boolean(editingPostId);
+            const res = await fetch('/api/posts', {
+                method: isUpdating ? 'PATCH' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(
+                    isUpdating
+                        ? { id: editingPostId, status: editingPostStatus || 'draft', ...buildPostPayload(true) }
+                        : { status: 'draft', ...buildPostPayload(false) }
+                ),
+            });
+
+            let json: any = null;
+            try {
+                const text = await res.text();
+                json = text ? JSON.parse(text) : null;
+            } catch {
+                json = null;
+            }
+
+            if (!res.ok) {
+                if (res.status === 413) {
+                    throw new Error('Innlegget eller bildene er for store (maks ca. 4.5 MB).');
+                }
+                throw new Error(json?.error || `Kunne ikke lagre utkast (status ${res.status}).`);
+            }
+
+            if (!isUpdating && json?.id) {
+                loadedPostIdRef.current = json.id;
+                setEditingPostId(json.id);
+                setEditingPostStatus('draft');
+                try { localStorage.removeItem(draftKey); } catch {}
+                if (typeof window !== 'undefined') {
+                    window.history.replaceState(null, '', `/skriv?rediger=${encodeURIComponent(json.id)}`);
+                }
+            }
+            const now = new Date();
+            setCloudSavedAt(now.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }));
+            setDraftRestored(false);
+            showToast('Utkast lagret på kontoen din!', 'success');
+        } catch (err: any) {
+            showToast(err?.message || 'Kunne ikke lagre utkastet.', 'error');
+        } finally {
+            setSavingDraft(false);
+        }
+    };
+
+    const handleSaveExistingEdits = async () => {
+        if (!editingPostId) return;
+        setLoading(true);
+        try {
+            const res = await fetch('/api/posts', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: editingPostId,
+                    ...buildPostPayload(true),
+                }),
+            });
+
+            let json: any = null;
+            try {
+                const text = await res.text();
+                json = text ? JSON.parse(text) : null;
+            } catch {
+                json = null;
+            }
+
+            if (!res.ok) {
+                if (res.status === 413) {
+                    throw new Error('Innlegget eller bildene er for store (maks ca. 4.5 MB).');
+                }
+                throw new Error(json?.error || `Feil ved lagring av endringer (status ${res.status}).`);
+            }
+
+            const now = new Date();
+            setCloudSavedAt(now.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }));
+            showToast('Endringene er lagret!', 'success');
+        } catch (err: any) {
+            showToast(err?.message || 'Noe gikk galt ved lagring av endringer', 'error');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleSubmit = async () => {
         if (!title.trim()) { showToast('Legg til en tittel', 'error'); return; }
         const textLength = content.replace(/:::image:\{[\s\S]*?\}:::/g, '').trim().length;
@@ -1521,6 +1761,10 @@ function SkrivPageContent() {
             showToast('Velg en kategori', 'error');
             return;
         }
+        if (isEditingExisting) {
+            await handleSaveExistingEdits();
+            return;
+        }
         setShowModal(true);
     };
 
@@ -1529,35 +1773,15 @@ function SkrivPageContent() {
         setLoading(true);
         setShowModal(false);
         try {
+            const isUpdatingDraft = Boolean(editingPostId);
             const res = await fetch('/api/posts', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: title.trim(), subtitle: subtitle.trim(),
-                    content: content.trim(), category,
-                    image_url: imagePreview || undefined,
-                    imageCaption: imageCaption.trim() || undefined,
-                    photographer: photographer.trim() || undefined,
-                    regions: regions.length ? regions : undefined,
-                    audience: audience.length ? audience : undefined,
-                    angle: angle || undefined,
-                    readingLevel: readingLevel || undefined,
-                    sources: sources.length ? sources : undefined,
-                    organization: organization.trim() || undefined,
-                    position: position.trim() || undefined,
-                    orgLevel: orgLevel || undefined,
-                    coAuthors: coAuthors.length ? coAuthors : undefined,
-                    allowLicensing: allowLicensing,
-                    aiDisclosure: aiDisclosure,
-                    replyTo: replyTarget
-                        ? {
-                              postId: replyTarget.postId,
-                              slug: replyTarget.slug,
-                              title: replyTarget.title,
-                              authorName: replyTarget.authorName,
-                              stance: replyStance,
-                          }
-                        : undefined,
-                }),
+                method: isUpdatingDraft ? 'PATCH' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(
+                    isUpdatingDraft
+                        ? { id: editingPostId, status: 'pending', ...buildPostPayload(true) }
+                        : { status: 'pending', ...buildPostPayload(false) }
+                ),
             });
 
             let json: any = null;
@@ -1639,17 +1863,33 @@ function SkrivPageContent() {
                             className="flex items-center gap-1.5 text-sm text-ink-400 hover:text-ink transition-colors shrink-0">
                             <ArrowLeft className="w-4 h-4" /> Tilbake
                         </button>
-                        {draftSavedAt && !submitted && (
-                            <span className="hidden sm:inline text-xs text-ink-300 truncate">
-                                Utkast lagret kl. {draftSavedAt}
+                        {!submitted && (cloudSavedAt || draftSavedAt) && (
+                            <span className="hidden md:inline text-xs text-ink-300 truncate">
+                                {cloudSavedAt
+                                    ? `Lagret på konto kl. ${cloudSavedAt}`
+                                    : `Utkast lagret kl. ${draftSavedAt}`}
                             </span>
                         )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                        {!isEditingExisting && !submitted && !loadingPost && !loadError && (
+                            <button
+                                type="button"
+                                onClick={handleSaveCloudDraft}
+                                disabled={savingDraft || loading}
+                                className="flex items-center gap-1.5 text-xs sm:text-sm px-3 sm:px-3.5 py-2 rounded-xl border border-sand-dark/50 text-ink-400 hover:text-ink hover:border-fjord/40 bg-white/75 transition-all disabled:opacity-50"
+                                title="Lagre utkast på kontoen din slik at du kan fortsette senere"
+                            >
+                                {savingDraft ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                                <span className="hidden sm:inline">Lagre utkast</span>
+                                <span className="sm:hidden">Utkast</span>
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => setPreview(!preview)}
-                            className={`flex items-center gap-1.5 text-sm px-4 py-2 rounded-xl border transition-all ${
+                            disabled={loadingPost || Boolean(loadError)}
+                            className={`flex items-center gap-1.5 text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-xl border transition-all disabled:opacity-50 ${
                                 preview
                                     ? 'bg-sand-dark/40 border-sand-dark/60 text-ink font-medium'
                                     : 'border-sand-dark/40 text-ink-400 hover:text-ink bg-white/60'
@@ -1661,11 +1901,11 @@ function SkrivPageContent() {
                         <button
                             type="button"
                             onClick={handleSubmit}
-                            disabled={loading}
-                            className="btn-universal flex items-center gap-1.5 text-sm px-5 py-2 rounded-xl font-semibold active:scale-95 disabled:opacity-60"
+                            disabled={loading || savingDraft || loadingPost || Boolean(loadError)}
+                            className="btn-universal flex items-center gap-1.5 text-xs sm:text-sm px-3.5 sm:px-5 py-2 rounded-xl font-semibold active:scale-95 disabled:opacity-60"
                         >
                             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <PenLine className="w-3.5 h-3.5" />}
-                            Publiser
+                            <span>{isEditingExisting ? 'Lagre endringer' : 'Publiser'}</span>
                         </button>
                     </div>
                 </div>
@@ -1674,9 +1914,50 @@ function SkrivPageContent() {
             <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6 sm:py-10">
                 {submitted ? (
                     <SuccessScreen />
+                ) : loadingPost ? (
+                    <div className="bg-white rounded-3xl border border-sand-dark/40 p-12 sm:p-16 text-center shadow-card">
+                        <Loader2 className="w-7 h-7 animate-spin text-fjord mx-auto mb-3" />
+                        <p className="text-sm text-ink-400">Laster innlegget ditt…</p>
+                    </div>
+                ) : loadError ? (
+                    <div className="bg-white rounded-3xl border border-red-200 p-10 sm:p-14 text-center shadow-card space-y-4">
+                        <p className="text-base font-bold text-ink">Kunne ikke åpne innlegget</p>
+                        <p className="text-sm text-ink-400 max-w-md mx-auto">{loadError}</p>
+                        <div className="flex flex-wrap justify-center gap-3 pt-2">
+                            <Link
+                                href="/profil"
+                                className="px-5 py-2.5 rounded-xl border border-sand-dark/60 bg-white text-sm font-semibold text-ink hover:bg-sand transition-colors"
+                            >
+                                Tilbake til profil
+                            </Link>
+                            <Link
+                                href="/skriv"
+                                className="btn-universal px-5 py-2.5 rounded-xl text-sm font-semibold"
+                            >
+                                Skriv nytt innlegg
+                            </Link>
+                        </div>
+                    </div>
                 ) : !preview ? (
                     <div className="space-y-6">
-                        {draftRestored && (
+                        {editingPostId && (
+                            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-white border border-fjord/30 text-xs text-ink-400 shadow-sm">
+                                <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                                    <Save className="w-3.5 h-3.5 text-fjord shrink-0" />
+                                    {editingPostStatus === 'draft'
+                                        ? 'Redigerer utkast lagret på kontoen din'
+                                        : 'Redigerer eksisterende innlegg'}
+                                </span>
+                                <Link
+                                    href="/profil"
+                                    className="font-semibold text-fjord hover:underline shrink-0"
+                                >
+                                    Til profil
+                                </Link>
+                            </div>
+                        )}
+
+                        {draftRestored && !editingPostId && (
                             <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-white border border-sand-dark/40 text-xs text-ink-400 shadow-sm">
                                 <span>Utkastet ditt ble automatisk gjenopprettet.</span>
                                 <button

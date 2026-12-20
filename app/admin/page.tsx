@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminReportsModule, ReportItem } from '@/components/admin/AdminReportsModule';
 import { AdminMessagesModule, ContactMessageItem } from '@/components/admin/AdminMessagesModule';
+import { AdminUsersModule, AdminUserItem, VerifierApplicationItem } from '@/components/admin/AdminUsersModule';
 import { AiDisclosureBadge } from '@/components/AiDisclosureBanner';
 import type { AiDisclosure } from '@/lib/constants';
 
@@ -20,9 +21,12 @@ interface Post {
     id: string; title: string; subtitle?: string; content: string;
     category: string; authorName: string; createdAt: string;
     view_count: number; status: string; aiDisclosure?: AiDisclosure;
+    verificationVotes?: Array<{ verifierId: string; verifierName: string; decision: 'approve' | 'reject'; reason?: string; note?: string; createdAt: string }>;
+    escalatedToAdmin?: boolean;
+    escalationReason?: string;
 }
 
-type Tab = 'pending' | 'published' | 'unlisted' | 'rejected' | 'reports' | 'messages' | 'settings';
+type Tab = 'pending' | 'published' | 'unlisted' | 'rejected' | 'reports' | 'messages' | 'users' | 'settings';
 
 export default function AdminPage() {
     const { user, loading: authLoading } = useAuth();
@@ -32,6 +36,8 @@ export default function AdminPage() {
     const [videos, setVideos] = useState<any[]>([]);
     const [reports, setReports] = useState<ReportItem[]>([]);
     const [messages, setMessages] = useState<ContactMessageItem[]>([]);
+    const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+    const [verifierApps, setVerifierApps] = useState<VerifierApplicationItem[]>([]);
     const [settings, setSettings] = useState<{ isVideoFeatureEnabled: boolean } | null>(null);
     const [loading, setLoading] = useState(true);
     const [editId, setEditId] = useState<string | null>(null);
@@ -45,18 +51,22 @@ export default function AdminPage() {
 
     const fetchPosts = async () => {
         setLoading(true);
-        const [postsRes, settingsRes, videosRes, reportsRes, messagesRes] = await Promise.all([
+        const [postsRes, settingsRes, videosRes, reportsRes, messagesRes, usersRes, appsRes] = await Promise.all([
             fetch('/api/posts/admin', { cache: 'no-store' }),
             fetch('/api/settings', { cache: 'no-store' }),
             fetch('/api/videos/admin', { cache: 'no-store' }),
             fetch('/api/reports', { cache: 'no-store' }),
             fetch('/api/contact', { cache: 'no-store' }),
+            fetch('/api/admin/users', { cache: 'no-store' }),
+            fetch('/api/verifiers', { cache: 'no-store' }),
         ]);
         if (postsRes.ok) { const data = await postsRes.json(); setPosts(Array.isArray(data) ? data : []); }
         if (settingsRes.ok) { const data = await settingsRes.json(); setSettings(data); }
         if (videosRes.ok) { const data = await videosRes.json(); setVideos(Array.isArray(data) ? data : []); }
         if (reportsRes.ok) { const data = await reportsRes.json(); setReports(Array.isArray(data) ? data : []); }
         if (messagesRes.ok) { const data = await messagesRes.json(); setMessages(Array.isArray(data) ? data : []); }
+        if (usersRes.ok) { const data = await usersRes.json(); setAdminUsers(Array.isArray(data) ? data : []); }
+        if (appsRes.ok) { const data = await appsRes.json(); setVerifierApps(Array.isArray(data) ? data : []); }
         setLoading(false);
     };
 
@@ -142,6 +152,7 @@ export default function AdminPage() {
     const rejected = currentItems.filter(p => p.status === 'rejected');
     const pendingReports = reports.filter(r => r.status === 'pending');
     const unreadMessages = messages.filter(m => m.status === 'unread');
+    const pendingApps = verifierApps.filter(a => a.status === 'pending');
     const shown = tab === 'pending' ? pending : tab === 'published' ? published : tab === 'unlisted' ? unlisted : rejected;
 
     return (
@@ -216,6 +227,14 @@ export default function AdminPage() {
                             <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'messages' ? 'bg-white/25 text-white' : 'bg-amber-500 text-white'}`}>{unreadMessages.length}</span>
                         )}
                     </button>
+                    <button onClick={() => setTab('users')}
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'users' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
+                        <span className="text-base leading-none">👥</span>
+                        Brukere & Roller
+                        {pendingApps.length > 0 && (
+                            <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'users' ? 'bg-white/25 text-white' : 'bg-amber-500 text-white'}`}>{pendingApps.length}</span>
+                        )}
+                    </button>
                     <button onClick={() => setTab('settings')}
                         className={`ml-auto flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'settings' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <span className="text-base leading-none">⚙️</span>
@@ -266,6 +285,14 @@ export default function AdminPage() {
                     <AdminReportsModule reports={reports} onRefresh={fetchPosts} showToast={showToast} />
                 ) : tab === 'messages' ? (
                     <AdminMessagesModule messages={messages} onRefresh={fetchPosts} showToast={showToast} />
+                ) : tab === 'users' ? (
+                    <AdminUsersModule
+                        users={adminUsers}
+                        applications={verifierApps}
+                        currentUserId={user.id}
+                        onRefresh={fetchPosts}
+                        showToast={showToast}
+                    />
                 ) : shown.length === 0 ? (
                     <div className="text-center py-20 text-ink-300">
                         <p className="text-4xl mb-3">{tab === 'pending' ? '✅' : tab === 'published' ? '📭' : tab === 'unlisted' ? '📦' : '🗑️'}</p>
@@ -348,6 +375,26 @@ export default function AdminPage() {
                                                 </button>
                                             </div>
                                         </div>
+
+                                        {/* Debattvert consensus / escalation notice */}
+                                        {contentType === 'articles' && p.status === 'pending' && (p.escalatedToAdmin || (p.verificationVotes && p.verificationVotes.length > 0)) && (
+                                            <div className={`mt-3 rounded-xl px-3 py-2 text-xs border flex flex-wrap items-center justify-between gap-2 ${
+                                                p.escalatedToAdmin
+                                                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                                    : 'bg-sand/50 border-sand-dark/30 text-ink-400'
+                                            }`}>
+                                                <span>
+                                                    {p.escalatedToAdmin ? (
+                                                        <><strong>Eskalert til redaksjonen:</strong> {p.escalationReason || 'Krever redaksjonell vurdering'}</>
+                                                    ) : (
+                                                        <>Debattvert-vurderinger registrert</>
+                                                    )}
+                                                </span>
+                                                <span className="font-bold shrink-0">
+                                                    Godkjent {(p.verificationVotes || []).filter((v: any) => v.decision === 'approve').length}/3 · Avvist {(p.verificationVotes || []).filter((v: any) => v.decision === 'reject').length}/2
+                                                </span>
+                                            </div>
+                                        )}
 
                                         {/* Approve/Reject actions for pending */}
                                         {p.status === 'pending' && (

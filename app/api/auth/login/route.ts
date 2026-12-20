@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateUser, signToken } from '@/lib/local-auth.server';
+import { checkRateLimit } from '@/lib/rate-limit.server';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
     try {
+        const rl = checkRateLimit(request, 'login', 20, 15 * 60 * 1000);
+        if (!rl.allowed) {
+            return NextResponse.json(
+                { error: 'For mange forespørsler. Vent litt og prøv igjen.' },
+                { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+            );
+        }
+
         const { email, password } = await request.json();
 
         if (!email || !password)
@@ -22,6 +31,7 @@ export async function POST(request: NextRequest) {
             email: user.email,
             isAdmin: user.isAdmin,
             isEditorial: Boolean(user.isEditorial),
+            isVerifier: Boolean(user.isVerifier),
         });
         res.cookies.set('auth-token', token, {
             httpOnly: true,

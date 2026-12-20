@@ -51,6 +51,7 @@ export default function LoginPage() {
                     <div className="bg-fjord/5 border border-fjord/20 rounded-2xl p-3 mb-5 text-xs text-fjord-dark text-center space-y-1">
                         <p>🔑 Admin: <strong>test@test.no</strong> / passord: <strong>test</strong></p>
                         <p>📰 Redaksjon: <strong>redaksjon@test.no</strong> / passord: <strong>redaksjon</strong></p>
+                        <p>🛡️ Debattvert: <strong>debattvert@test.no</strong> / passord: <strong>debattvert</strong></p>
                     </div>
                 )}
 

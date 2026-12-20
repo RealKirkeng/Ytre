@@ -23,7 +23,8 @@ export type NotificationType =
     | 'licensing_request'
     | 'licensing_approved'
     | 'licensing_rejected'
-    | 'licensing_used';
+    | 'licensing_used'
+    | 'role_granted';
 
 export interface AppNotification {
     id: string;

@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createUser, signToken, seedTestUser } from '@/lib/local-auth.server';
+import { checkRateLimit } from '@/lib/rate-limit.server';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
+    const rl = checkRateLimit(request, 'register', 10, 15 * 60 * 1000);
+    if (!rl.allowed) {
+        return NextResponse.json(
+            { error: 'For mange forespørsler. Vent litt og prøv igjen.' },
+            { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+        );
+    }
     await seedTestUser();
     try {
         const { firstName, middleName, lastName, email, password } = await request.json();

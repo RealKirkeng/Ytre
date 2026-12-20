@@ -68,7 +68,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
             ...(hasHttpImage ? { images: [{ url: post.image_url!, alt: post.title }] } : {}),
         },
         twitter: {
-            card: hasHttpImage ? 'summary_large_image' : 'summary',
+            card: 'summary_large_image',
             title: post.title,
             description: cleanedDesc,
             ...(hasHttpImage ? { images: [post.image_url!] } : {}),
