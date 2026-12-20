@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatPhotoCredit } from '@/lib/constants';
 
 export interface InlineImageData {
     src: string;
@@ -6,10 +7,20 @@ export interface InlineImageData {
     size: 'small' | 'medium' | 'large';
     alt?: string;
     caption?: string;
+    photographer?: string;
 }
 
-export function ArticleInlineImage({ src, align = 'center', size = 'medium', alt = '', caption }: InlineImageData) {
+export function ArticleInlineImage({
+    src,
+    align = 'center',
+    size = 'medium',
+    alt = '',
+    caption,
+    photographer,
+}: InlineImageData) {
     if (!src) return null;
+
+    const credit = formatPhotoCredit(photographer);
 
     // Alignment container classes
     let alignContainerClass = 'my-6 mx-auto block clear-both';
@@ -42,14 +53,16 @@ export function ArticleInlineImage({ src, align = 'center', size = 'medium', alt
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                     src={src}
-                    alt={alt || caption || 'Artikkelbilde'}
+                    alt={alt || caption || credit || 'Artikkelbilde'}
                     loading="lazy"
                     className="w-full h-auto object-cover max-h-[520px] transition-transform duration-300 group-hover:scale-[1.01]"
                 />
             </div>
-            {caption && (
+            {(caption || credit) && (
                 <figcaption className="text-xs text-ink-400 mt-2 text-center italic tracking-wide px-2 leading-relaxed">
-                    {caption}
+                    {caption && <span>{caption}</span>}
+                    {caption && credit && <span className="mx-1.5 not-italic opacity-50">·</span>}
+                    {credit && <span className="not-italic font-medium text-ink-300">{credit}</span>}
                 </figcaption>
             )}
         </figure>

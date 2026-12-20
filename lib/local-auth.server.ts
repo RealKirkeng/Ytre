@@ -44,6 +44,7 @@ export interface LocalUser {
     passwordHash: string;
     createdAt: string;
     isAdmin: boolean;
+    isEditorial?: boolean;
 }
 
 export interface PublicUserProfile {
@@ -66,6 +67,7 @@ export interface SessionUser {
     theme?: string;
     font?: 'default' | 'serif' | 'opensans' | 'hyperlegible' | 'comic';
     isAdmin: boolean;
+    isEditorial?: boolean;
 }
 
 // ── File helpers ──────────────────────────────────────────────────────────────
@@ -144,26 +146,55 @@ async function writeUsers(users: LocalUser[]): Promise<void> {
     }
 }
 
-// ── Seed test account ─────────────────────────────────────────────────────────
+// ── Seed test accounts ────────────────────────────────────────────────────────
 export async function seedTestUser(): Promise<void> {
     if (process.env.DISABLE_TEST_ACCOUNT === 'true') return;
     await syncUsersFromKV(true);
     const users = readUsers();
-    if (users.some(u => u.email === 'test@test.no')) return;
-    const passwordHash = await bcrypt.hash('test', 10);
-    users.push({
-        id: crypto.randomUUID(),
-        email: 'test@test.no',
-        name: 'Test Bruker',
-        firstName: 'Test',
-        lastName: 'Bruker',
-        avatarUrl: `https://api.dicebear.com/8.x/initials/svg?seed=Test%20Bruker&backgroundColor=5B89A8`,
-        passwordHash,
-        createdAt: new Date().toISOString(),
-        isAdmin: true,
-    });
-    await writeUsers(users);
-    console.log('[auth] Seeded test@test.no (admin)');
+    let changed = false;
+
+    if (!users.some(u => u.email === 'test@test.no')) {
+        const passwordHash = await bcrypt.hash('test', 10);
+        users.push({
+            id: crypto.randomUUID(),
+            email: 'test@test.no',
+            name: 'Test Bruker',
+            firstName: 'Test',
+            lastName: 'Bruker',
+            avatarUrl: `https://api.dicebear.com/8.x/initials/svg?seed=Test%20Bruker&backgroundColor=5B89A8`,
+            passwordHash,
+            createdAt: new Date().toISOString(),
+            isAdmin: true,
+            isEditorial: false,
+        });
+        changed = true;
+        console.log('[auth] Seeded test@test.no (admin)');
+    }
+
+    if (!users.some(u => u.email === 'redaksjon@test.no')) {
+        const editorialHash = await bcrypt.hash('redaksjon', 10);
+        users.push({
+            id: crypto.randomUUID(),
+            email: 'redaksjon@test.no',
+            name: 'Testredaksjonen',
+            firstName: 'Testredaksjonen',
+            lastName: 'Presse',
+            headline: 'Ekstern redaksjon og mediepartner',
+            organization: 'Testredaksjonen',
+            bio: 'Testkonto for ekstern redaksjon med tilgang til Ytres medielisensieringsportal.',
+            avatarUrl: 'https://api.dicebear.com/8.x/initials/svg?seed=TR&backgroundColor=123458',
+            passwordHash: editorialHash,
+            createdAt: new Date().toISOString(),
+            isAdmin: false,
+            isEditorial: true,
+        });
+        changed = true;
+        console.log('[auth] Seeded redaksjon@test.no (editorial)');
+    }
+
+    if (changed) {
+        await writeUsers(users);
+    }
 }
 
 // ── User operations ───────────────────────────────────────────────────────────
@@ -189,6 +220,7 @@ export async function createUser(
         passwordHash,
         createdAt: new Date().toISOString(),
         isAdmin: false,
+        isEditorial: false,
     };
     users.push(user);
     await writeUsers(users);
@@ -202,7 +234,7 @@ export async function updateUser(userId: string, data: Partial<LocalUser>): Prom
     if (idx === -1) throw new Error('Fant ikke bruker.');
 
     // Don't allow updating sensitive fields via this helper
-    const { passwordHash: _, email: __, id: ___, isAdmin: ____, ...updateData } = data;
+    const { passwordHash: _, email: __, id: ___, isAdmin: ____, isEditorial: _____, ...updateData } = data;
 
     users[idx] = { ...users[idx], ...updateData };
     await writeUsers(users);
@@ -292,7 +324,8 @@ export async function signToken(user: LocalUser): Promise<string> {
         avatarUrl: safeAvatarUrl,
         theme: user.theme,
         font: user.font,
-        isAdmin: user.isAdmin
+        isAdmin: user.isAdmin,
+        isEditorial: Boolean(user.isEditorial),
     })
         .setProtectedHeader({ alg: 'HS256' })
         .setIssuedAt()

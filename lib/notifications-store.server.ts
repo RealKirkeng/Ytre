@@ -19,7 +19,11 @@ export type NotificationType =
     | 'comment'
     | 'comment_reply'
     | 'rebuttal'
-    | 'reaction';
+    | 'reaction'
+    | 'licensing_request'
+    | 'licensing_approved'
+    | 'licensing_rejected'
+    | 'licensing_used';
 
 export interface AppNotification {
     id: string;

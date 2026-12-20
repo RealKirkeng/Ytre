@@ -134,7 +134,7 @@ export default function SendVideoPage() {
                                     </div>
                                 </div>
 
-                                <div className="text-center font-bold text-xs text-ink-300 uppercase tracking-widest">— eller —</div>
+                                <div className="flex items-center gap-3 font-bold text-xs text-ink-300 uppercase tracking-widest"><span className="h-px flex-1 bg-sand-dark/50" /><span>eller</span><span className="h-px flex-1 bg-sand-dark/50" /></div>
 
                                 <div>
                                     <label className="block text-sm font-semibold text-fjord-dark mb-1.5">Videolenke (Youtube / Vimeo / TikTok / Insta Reels)</label>

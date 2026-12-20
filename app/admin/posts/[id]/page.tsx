@@ -10,7 +10,9 @@ import {
 import Link from 'next/link';
 import { checkContent, ModerationResult } from '@/lib/moderation';
 import { useAuth } from '@/hooks/useAuth';
-import { ArticleInlineImage } from '@/components/ArticleInlineImage';
+import { ArticleBody } from '@/components/ArticleBody';
+import { AiDisclosureBadge, AiDisclosureNotice } from '@/components/AiDisclosureBanner';
+import { formatPhotoCredit, getAiDisclosureMeta } from '@/lib/constants';
 
 function formatAuthors(author: string, coAuthors?: string[]): string {
     if (!coAuthors || coAuthors.length === 0) return author;
@@ -25,30 +27,6 @@ const CATEGORY_LABEL: Record<string, string> = {
     society: '🌍 Samfunn', environment: '🌱 Miljø', technology: '💻 Teknologi',
     infrastructure: '🏗️ Infrastruktur', culture: '🎭 Kultur', economy: '💰 Økonomi', rights: '⚖️ Rettigheter',
 };
-
-// Reuse renderBody logic from article page
-function renderBody(content: string) {
-    if (!content) return null;
-    return content.split('\n\n').filter(Boolean).map((para, i) => {
-        if (para.startsWith(':::image:')) {
-            try {
-                const data = JSON.parse(para.slice(9, -3));
-                return <ArticleInlineImage key={i} {...data} />;
-            } catch {
-                return null;
-            }
-        }
-        if (para.startsWith('## ')) return <h2 key={i} className="font-display text-2xl font-bold text-ink mt-10 mb-4">{para.slice(3)}</h2>;
-        if (para.startsWith('### ')) return <h3 key={i} className="font-display text-xl font-semibold text-ink mt-8 mb-3">{para.slice(4)}</h3>;
-        if (para.startsWith('> ')) return <blockquote key={i} className="border-l-4 border-fjord/40 pl-5 italic text-ink-400 my-6">{para.slice(2)}</blockquote>;
-        const parts = para.split(/(\*\*.*?\*\*|\*.*?\*)/g).map((chunk, j) => {
-            if (chunk.startsWith('**') && chunk.endsWith('**')) return <strong key={j} className="font-bold text-ink">{chunk.slice(2, -2)}</strong>;
-            if (chunk.startsWith('*') && chunk.endsWith('*')) return <em key={j} className="italic">{chunk.slice(1, -1)}</em>;
-            return chunk;
-        });
-        return <p key={i} className="text-ink-500 leading-[1.9] mb-6 text-[1.09rem]">{parts}</p>;
-    });
-}
 
 export default function AdminReviewPage() {
     const { id } = useParams();
@@ -126,7 +104,7 @@ export default function AdminReviewPage() {
     return (
         <div className="min-h-screen bg-sand flex">
             {/* Sidebar Moderation Panel */}
-            <aside className="hidden lg:flex w-96 bg-white border-r border-sand-dark/40 flex-col sticky top-0 h-screen overflow-y-auto">
+            <aside className="hidden lg:flex w-96 bg-white border-r border-sand-dark/40 flex-col sticky top-0 pt-[68px] h-screen overflow-y-auto">
                 <div className="p-6 border-b border-sand-dark/20 flex items-center justify-between">
                     <div>
                         <h2 className="font-display font-bold text-ink">Moderering</h2>
@@ -180,6 +158,24 @@ export default function AdminReviewPage() {
                                     className={`h-full ${moderation && moderation.riskScore > 50 ? 'bg-red-500' : moderation && moderation.riskScore > 0 ? 'bg-amber-500' : 'bg-green-500'}`}
                                 />
                             </div>
+                        </div>
+                        <div className="bg-sand/30 p-4 rounded-2xl border border-sand-dark/20">
+                            <p className="text-xs font-bold text-ink-300 uppercase mb-1.5">AI-merking (EU AI Act art. 50)</p>
+                            {post.aiDisclosure && post.aiDisclosure.level !== 'none' ? (
+                                <div className="space-y-1.5">
+                                    <AiDisclosureBadge disclosure={post.aiDisclosure} />
+                                    {post.aiDisclosure.tool && (
+                                        <p className="text-xs text-ink-400">Verktøy: {post.aiDisclosure.tool}</p>
+                                    )}
+                                    {post.aiDisclosure.note && (
+                                        <p className="text-xs text-ink-400">{post.aiDisclosure.note}</p>
+                                    )}
+                                </div>
+                            ) : (
+                                <p className="text-xs text-ink-400">
+                                    {getAiDisclosureMeta(post.aiDisclosure?.level)?.label || 'Ikke oppgitt (ingen AI merket)'}
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -247,7 +243,7 @@ export default function AdminReviewPage() {
 
             {/* Content Preview */}
             <main className="flex-1 overflow-y-auto h-screen">
-                <div className="max-w-[75ch] mx-auto px-6 lg:px-12 py-12">
+                <div className="max-w-[75ch] mx-auto px-6 lg:px-12 pt-24 pb-12">
                     <div className="flex items-center justify-between mb-8 pb-4 border-b border-sand-dark/20 lg:hidden">
                         <Link href="/admin" className="flex items-center gap-2 text-sm text-ink-300 font-bold">
                             <ArrowLeft className="w-4 h-4" /> Admin
@@ -268,13 +264,26 @@ export default function AdminReviewPage() {
 
                     <article className="pointer-events-none opacity-90 select-none">
                         {post.image_url && (
-                            <div className="relative w-full h-64 sm:h-80 rounded-3xl overflow-hidden mb-8 shadow-lg">
-                                <img src={post.image_url} alt={post.title} className="w-full h-full object-cover" />
-                            </div>
+                            <figure className="mb-8">
+                                <div className="relative w-full h-64 sm:h-80 rounded-3xl overflow-hidden shadow-lg">
+                                    <img src={post.image_url} alt={post.imageCaption || post.title} className="w-full h-full object-cover" />
+                                </div>
+                                {(post.imageCaption || formatPhotoCredit(post.photographer)) && (
+                                    <figcaption className="text-xs text-ink-400 mt-2.5 text-center italic px-2 leading-relaxed">
+                                        {post.imageCaption && <span>{post.imageCaption}</span>}
+                                        {post.imageCaption && formatPhotoCredit(post.photographer) && (
+                                            <span className="mx-1.5 not-italic opacity-50">·</span>
+                                        )}
+                                        {formatPhotoCredit(post.photographer) && (
+                                            <span className="not-italic font-medium text-ink-300">{formatPhotoCredit(post.photographer)}</span>
+                                        )}
+                                    </figcaption>
+                                )}
+                            </figure>
                         )}
 
                         <header className="mb-10">
-                            <div className="flex items-center gap-2 mb-4">
+                            <div className="flex flex-wrap items-center gap-2 mb-4">
                                 <span
                                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold select-none bg-white/80 text-ink border border-white/80 shadow-[0_2px_10px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md"
                                     style={{
@@ -284,6 +293,7 @@ export default function AdminReviewPage() {
                                 >
                                     {CATEGORY_LABEL[post.category] || post.category}
                                 </span>
+                                <AiDisclosureBadge disclosure={post.aiDisclosure} />
                             </div>
 
                             <h1 className="font-display text-4xl sm:text-5xl font-bold text-ink leading-tight mb-4 tracking-tight">
@@ -314,8 +324,10 @@ export default function AdminReviewPage() {
                             </div>
                         </header>
 
+                        <AiDisclosureNotice disclosure={post.aiDisclosure} />
+
                         <div className="reading-body">
-                            {renderBody(post.content)}
+                            <ArticleBody content={post.content} />
                         </div>
                     </article>
                 </div>

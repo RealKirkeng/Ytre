@@ -130,3 +130,72 @@ export const ORG_LEVEL_LABEL: Record<string, string> = {
     media: 'Media',
     other: 'Annet',
 };
+
+export type AiDisclosureLevel = 'none' | 'proofread' | 'assisted' | 'generated';
+
+export interface AiDisclosure {
+    level: AiDisclosureLevel;
+    tool?: string;
+    note?: string;
+    humanReviewed?: boolean;
+}
+
+export interface AiDisclosureOption {
+    id: AiDisclosureLevel;
+    label: string;
+    shortLabel: string;
+    description: string;
+    articleNotice: string;
+    badgeClass: string;
+    requiresDisclosure: boolean;
+}
+
+export const AI_DISCLOSURE_OPTIONS: AiDisclosureOption[] = [
+    {
+        id: 'none',
+        label: 'Ingen AI brukt',
+        shortLabel: 'Uten AI',
+        description: 'Teksten er skrevet helt av forfatteren uten bruk av generativ AI.',
+        articleNotice: '',
+        badgeClass: 'bg-sand text-ink-400 border-sand-dark/40',
+        requiresDisclosure: false,
+    },
+    {
+        id: 'proofread',
+        label: 'Finpusset med AI',
+        shortLabel: 'Finpusset med AI',
+        description: 'Egen tekst der AI kun er brukt til språkvask, rettskriving eller struktur.',
+        articleNotice: 'Forfatteren opplyser at teksten er skrevet selv, men språklig finpusset eller korrigert med hjelp av kunstig intelligens.',
+        badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+        requiresDisclosure: true,
+    },
+    {
+        id: 'assisted',
+        label: 'Delvis skrevet med AI',
+        shortLabel: 'Delvis med AI',
+        description: 'Utkast, ideer eller enkelte avsnitt er laget med AI og redigert av forfatteren.',
+        articleNotice: 'Forfatteren opplyser at deler av denne artikkelen er utarbeidet med hjelp av kunstig intelligens og redigert av forfatteren.',
+        badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+        requiresDisclosure: true,
+    },
+    {
+        id: 'generated',
+        label: 'Helt skrevet med AI',
+        shortLabel: 'Skrevet med AI',
+        description: 'Teksten er hovedsakelig eller fullstendig generert ved bruk av kunstig intelligens.',
+        articleNotice: 'Denne artikkelen er hovedsakelig eller fullstendig generert med kunstig intelligens.',
+        badgeClass: 'bg-amber-50 text-amber-900 border-amber-300',
+        requiresDisclosure: true,
+    },
+];
+
+export function getAiDisclosureMeta(level?: string): AiDisclosureOption | undefined {
+    if (!level) return undefined;
+    return AI_DISCLOSURE_OPTIONS.find(opt => opt.id === level);
+}
+
+export function formatPhotoCredit(photographer?: string): string {
+    if (!photographer) return '';
+    const clean = photographer.trim().replace(/^foto\s*:\s*/i, '').trim();
+    return clean ? `Foto: ${clean}` : '';
+}

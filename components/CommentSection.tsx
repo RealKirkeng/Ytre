@@ -163,7 +163,7 @@ export function CommentSection({ postId }: { postId: string }) {
                 <div className="bg-white rounded-2xl border border-sand-dark/40 p-5 sm:p-6 mb-8 text-center">
                     <User className="w-7 h-7 text-fjord mx-auto mb-3" />
                     <p className="text-sm font-semibold text-ink mb-1">Logg inn for å kommentere</p>
-                    <p className="text-xs text-ink-300 mb-4">Alle kan lese — for å delta trenger du en konto.</p>
+                    <p className="text-xs text-ink-300 mb-4">Alle kan lese, men for å delta trenger du en konto.</p>
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3">
                         <Link href="/auth/login"
                             className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-sand-dark/60 text-sm font-medium text-ink-400 hover:bg-sand/60 transition-colors">Logg inn</Link>

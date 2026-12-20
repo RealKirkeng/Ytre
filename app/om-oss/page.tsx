@@ -30,7 +30,7 @@ export default function OmOssPage() {
                             </p>
 
                             <p>
-                                Visjonen vår er forankret i Grunnlovens § 100 — paragrafen som sikrer ytringsfrihet i Norge. Vi mener at ytringsfrihet ikke bare handler om retten til å snakke, men om å ha et sted å bli hørt.
+                                Visjonen vår er forankret i Grunnlovens § 100, paragrafen som sikrer ytringsfrihet i Norge. Vi mener at ytringsfrihet ikke bare handler om retten til å snakke, men om å ha et sted å bli hørt.
                             </p>
                         </div>
 

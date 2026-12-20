@@ -10,6 +10,7 @@ export interface AuthUser {
     theme?: string;
     font?: 'default' | 'serif' | 'opensans' | 'hyperlegible' | 'comic';
     isAdmin: boolean;
+    isEditorial?: boolean;
     bio?: string;
     headline?: string;
     location?: string;

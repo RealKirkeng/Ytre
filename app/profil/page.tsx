@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, PenLine, Check, X, Loader2, Clock, Menu, MessageCircle, User, ExternalLink } from 'lucide-react';
+import { ArrowLeft, PenLine, Check, X, Loader2, Clock, Menu, MessageCircle, User, ExternalLink, Newspaper } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { CropModal } from '@/components/CropModal';
@@ -21,6 +21,33 @@ interface Post {
     updatedAt?: string;
     view_count: number;
     authorName: string;
+    allowLicensing?: boolean;
+}
+
+interface LicensingRequestItem {
+    id: string;
+    postId: string;
+    postSlug: string;
+    postTitle: string;
+    publicationName: string;
+    intendedUse: string;
+    message: string;
+    contactInfo?: string;
+    status: 'pending' | 'approved' | 'rejected';
+    authorReply?: string;
+    openedPublicly?: boolean;
+    createdAt: string;
+}
+
+interface LicensingUsageLogItem {
+    id: string;
+    postId: string;
+    postSlug: string;
+    postTitle: string;
+    publicationName: string;
+    publishedUrl?: string;
+    note?: string;
+    createdAt: string;
 }
 
 interface Comment {
@@ -56,7 +83,7 @@ const THEMES = [
     { id: 'pride', label: 'Stolt', color: 'bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500' },
 ];
 
-type ProfileTab = 'posts' | 'comments' | 'public' | 'settings';
+type ProfileTab = 'posts' | 'comments' | 'licensing' | 'public' | 'settings';
 
 function ProfilePageContent() {
     const { user, loading: authLoading, refreshUser } = useAuth();
@@ -65,9 +92,22 @@ function ProfilePageContent() {
     const queryTab = searchParams.get('tab');
     const [posts, setPosts] = useState<Post[]>([]);
     const [myComments, setMyComments] = useState<Comment[]>([]);
+    const [licensingRequests, setLicensingRequests] = useState<LicensingRequestItem[]>([]);
+    const [licensingUsageLogs, setLicensingUsageLogs] = useState<LicensingUsageLogItem[]>([]);
+    const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+    const [handlingReqId, setHandlingReqId] = useState<string | null>(null);
+    const [togglingPostId, setTogglingPostId] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<ProfileTab>(
-        queryTab === 'settings' ? 'settings' : queryTab === 'comments' ? 'comments' : queryTab === 'public' ? 'public' : 'posts'
+        queryTab === 'settings'
+            ? 'settings'
+            : queryTab === 'comments'
+            ? 'comments'
+            : queryTab === 'licensing'
+            ? 'licensing'
+            : queryTab === 'public'
+            ? 'public'
+            : 'posts'
     );
 
     const [publicForm, setPublicForm] = useState({
@@ -92,7 +132,7 @@ function ProfilePageContent() {
 
     useEffect(() => {
         const tab = searchParams.get('tab');
-        if (tab === 'settings' || tab === 'comments' || tab === 'posts' || tab === 'public') {
+        if (tab === 'settings' || tab === 'comments' || tab === 'licensing' || tab === 'posts' || tab === 'public') {
             setActiveTab(tab);
         }
     }, [searchParams]);
@@ -114,17 +154,90 @@ function ProfilePageContent() {
         if (!user) return;
         setLoading(true);
         try {
-            const [pRes, cRes] = await Promise.all([
+            const [pRes, cRes, lRes] = await Promise.all([
                 fetch(`/api/posts?authorId=${user.id}`),
-                fetch(`/api/comments?authorId=${user.id}`)
+                fetch(`/api/comments?authorId=${user.id}`),
+                fetch('/api/licensing/requests', { cache: 'no-store' }),
             ]);
             if (pRes.ok) setPosts(await pRes.json());
             if (cRes.ok) setMyComments(await cRes.json());
+            if (lRes.ok) {
+                const lData = await lRes.json();
+                setLicensingRequests(Array.isArray(lData.requests) ? lData.requests : []);
+                setLicensingUsageLogs(Array.isArray(lData.usageLogs) ? lData.usageLogs : []);
+            }
         } catch (e) {
             console.error(e);
         }
         setLoading(false);
     }, [user]);
+
+    const handleLicensingAction = async (
+        id: string,
+        action: 'approve' | 'approve_and_open' | 'reject'
+    ) => {
+        setHandlingReqId(id);
+        try {
+            const res = await fetch('/api/licensing/requests', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id,
+                    action,
+                    authorReply: (replyDrafts[id] || '').trim(),
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showToast(data?.error || 'Kunne ikke oppdatere forespørselen.', true);
+                return;
+            }
+            setReplyDrafts(prev => {
+                const next = { ...prev };
+                delete next[id];
+                return next;
+            });
+            showToast(
+                action === 'reject'
+                    ? 'Forespørselen ble avslått. Redaksjonen er varslet.'
+                    : action === 'approve_and_open'
+                    ? 'Godkjent og åpnet for alle redaksjoner!'
+                    : 'Forespørselen er godkjent! Redaksjonen er varslet.'
+            );
+            fetchData();
+        } catch {
+            showToast('Nettverksfeil.', true);
+        } finally {
+            setHandlingReqId(null);
+        }
+    };
+
+    const togglePostLicensing = async (p: Post) => {
+        setTogglingPostId(p.id);
+        try {
+            const res = await fetch('/api/posts', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: p.id, allowLicensing: !p.allowLicensing }),
+            });
+            if (!res.ok) {
+                showToast('Kunne ikke oppdatere lisensstatus.', true);
+                return;
+            }
+            setPosts(prev =>
+                prev.map(x => (x.id === p.id ? { ...x, allowLicensing: !p.allowLicensing } : x))
+            );
+            showToast(
+                !p.allowLicensing
+                    ? 'Medielisensiering er nå aktivert for artikkelen.'
+                    : 'Medielisensiering er nå slått av for artikkelen.'
+            );
+        } catch {
+            showToast('Nettverksfeil.', true);
+        } finally {
+            setTogglingPostId(null);
+        }
+    };
 
     useEffect(() => { if (user) fetchData(); }, [user, fetchData]);
 
@@ -250,10 +363,11 @@ function ProfilePageContent() {
 
     const published = posts.filter(p => p.status === 'published').length;
     const pending = posts.filter(p => p.status === 'pending').length;
+    const pendingLicensingCount = licensingRequests.filter(r => r.status === 'pending').length;
 
     return (
         <div className="min-h-screen bg-sand">
-            <div className="max-w-3xl mx-auto px-4 sm:px-8 py-10">
+            <div className="max-w-3xl mx-auto px-4 sm:px-8 pt-20 sm:pt-24 pb-12">
                 {/* Back */}
                 <button onClick={() => router.back()} className="inline-flex items-center gap-1.5 text-sm text-ink-300 hover:text-ink mb-8 transition-colors">
                     <ArrowLeft className="w-4 h-4" /> Tilbake
@@ -287,6 +401,22 @@ function ProfilePageContent() {
                             <div className="flex flex-wrap items-center gap-2 mt-1.5">
                                 {user.isAdmin && (
                                     <span className="inline-block text-[10px] sm:text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-semibold">ADMIN</span>
+                                )}
+                                {user.isEditorial && (
+                                    <span
+                                        className="inline-block text-[10px] sm:text-xs text-white px-2 py-0.5 rounded-full font-semibold"
+                                        style={{ backgroundColor: 'var(--btn-color)' }}
+                                    >
+                                        REDAKSJON
+                                    </span>
+                                )}
+                                {(user.isEditorial || user.isAdmin) && (
+                                    <Link
+                                        href="/redaksjon"
+                                        className="inline-flex items-center gap-1 text-xs font-medium text-fjord hover:underline"
+                                    >
+                                        <Newspaper className="w-3 h-3" /> Åpne Redaksjonsportalen
+                                    </Link>
                                 )}
                                 <Link
                                     href={`/skribent/${encodeURIComponent(user.id)}`}
@@ -333,10 +463,25 @@ function ProfilePageContent() {
 
                 {/* Tabs */}
                 <div className="flex border-b border-sand-dark/30 mb-8 gap-4 sm:gap-8 overflow-x-auto no-scrollbar">
-                    {(['posts', 'comments', 'public', 'settings'] as const).map(t => (
+                    {(['posts', 'comments', 'licensing', 'public', 'settings'] as const).map(t => (
                         <button key={t} onClick={() => setActiveTab(t)}
-                            className={`pb-3 sm:pb-4 text-xs sm:text-sm font-bold transition-all relative shrink-0 ${activeTab === t ? 'text-fjord' : 'text-ink-300 hover:text-ink-500'}`}>
-                            {t === 'posts' ? 'Mine innlegg' : t === 'comments' ? 'Mine kommentarer' : t === 'public' ? 'Offentlig profil' : 'Innstillinger'}
+                            className={`pb-3 sm:pb-4 text-xs sm:text-sm font-bold transition-all relative shrink-0 inline-flex items-center gap-1.5 ${activeTab === t ? 'text-fjord' : 'text-ink-300 hover:text-ink-500'}`}>
+                            <span>
+                                {t === 'posts'
+                                    ? 'Mine innlegg'
+                                    : t === 'comments'
+                                    ? 'Mine kommentarer'
+                                    : t === 'licensing'
+                                    ? 'Lisensiering'
+                                    : t === 'public'
+                                    ? 'Offentlig profil'
+                                    : 'Innstillinger'}
+                            </span>
+                            {t === 'licensing' && pendingLicensingCount > 0 && (
+                                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
+                                    {pendingLicensingCount}
+                                </span>
+                            )}
                             {activeTab === t && <motion.div layoutId="tab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-fjord" />}
                         </button>
                     ))}
@@ -487,6 +632,186 @@ function ProfilePageContent() {
                                 ))}
                             </div>
                         )}
+                    </div>
+                )}
+
+                {activeTab === 'licensing' && (
+                    <div className="space-y-8">
+                        {/* Incoming licensing requests */}
+                        <section className="space-y-3">
+                            <div>
+                                <h2 className="font-display font-bold text-ink text-lg">Forespørsler fra redaksjoner</h2>
+                                <p className="text-xs sm:text-sm text-ink-400 mt-0.5">
+                                    Her ser du redaksjoner som ber om tillatelse til å viderepublisere artiklene dine med full byline og henvisning til Ytre.
+                                </p>
+                            </div>
+                            {licensingRequests.length === 0 ? (
+                                <div className="text-center py-12 bg-white rounded-3xl border border-sand-dark/30 text-ink-300">
+                                    <Newspaper className="w-8 h-8 mx-auto mb-3 opacity-30" />
+                                    <p className="text-sm">Ingen lisensforespørsler ennå.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {licensingRequests.map(reqItem => (
+                                        <div key={reqItem.id} className="bg-white rounded-2xl border border-sand-dark/40 p-4 sm:p-5 shadow-sm space-y-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                                        reqItem.status === 'approved'
+                                                            ? 'bg-green-50 text-green-700 border-green-200'
+                                                            : reqItem.status === 'rejected'
+                                                            ? 'bg-red-50 text-red-700 border-red-200'
+                                                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                    }`}>
+                                                        {reqItem.status === 'approved' ? 'Godkjent' : reqItem.status === 'rejected' ? 'Avslått' : 'Venter på svar'}
+                                                    </span>
+                                                    <span className="text-xs font-bold text-ink">{reqItem.publicationName}</span>
+                                                    <span className="text-xs text-ink-300">· {reqItem.intendedUse}</span>
+                                                </div>
+                                                <span className="text-[11px] text-ink-300">
+                                                    {new Date(reqItem.createdAt).toLocaleDateString('nb-NO')}
+                                                </span>
+                                            </div>
+
+                                            <div>
+                                                <Link href={`/posts/${reqItem.postSlug}`} className="font-display font-bold text-ink text-base hover:text-fjord transition-colors">
+                                                    «{reqItem.postTitle}»
+                                                </Link>
+                                                {reqItem.contactInfo && (
+                                                    <p className="text-[11px] text-ink-300 mt-0.5">Kontakt: {reqItem.contactInfo}</p>
+                                                )}
+                                            </div>
+
+                                            <p className="text-xs sm:text-sm text-ink-500 bg-sand/40 rounded-xl p-3 border border-sand-dark/25 italic leading-relaxed">
+                                                «{reqItem.message}»
+                                            </p>
+
+                                            {reqItem.status === 'pending' ? (
+                                                <div className="space-y-2.5 pt-1">
+                                                    <input
+                                                        type="text"
+                                                        value={replyDrafts[reqItem.id] || ''}
+                                                        onChange={e => setReplyDrafts(prev => ({ ...prev, [reqItem.id]: e.target.value }))}
+                                                        maxLength={400}
+                                                        placeholder="Valgfritt svar til redaksjonen…"
+                                                        className="input-nordic w-full text-xs sm:text-sm py-2"
+                                                    />
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <button
+                                                            type="button"
+                                                            disabled={handlingReqId === reqItem.id}
+                                                            onClick={() => handleLicensingAction(reqItem.id, 'approve')}
+                                                            className="btn-universal inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold disabled:opacity-60"
+                                                        >
+                                                            {handlingReqId === reqItem.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                                            <span>Godkjenn for denne redaksjonen</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={handlingReqId === reqItem.id}
+                                                            onClick={() => handleLicensingAction(reqItem.id, 'approve_and_open')}
+                                                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sand-dark/50 bg-sand/40 text-xs font-semibold text-ink hover:bg-sand/80 disabled:opacity-60"
+                                                        >
+                                                            <span>Godkjenn og åpne for alle</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={handlingReqId === reqItem.id}
+                                                            onClick={() => handleLicensingAction(reqItem.id, 'reject')}
+                                                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 bg-white text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60"
+                                                        >
+                                                            <X className="w-3.5 h-3.5" />
+                                                            <span>Avslå</span>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ) : reqItem.authorReply ? (
+                                                <p className="text-xs text-ink-400">
+                                                    <strong className="text-ink">Ditt svar:</strong> {reqItem.authorReply}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+
+                        {/* Toggle licensing on published articles */}
+                        <section className="space-y-3">
+                            <div>
+                                <h2 className="font-display font-bold text-ink text-lg">Medielisensiering på dine publiserte artikler</h2>
+                                <p className="text-xs sm:text-sm text-ink-400 mt-0.5">
+                                    Når medielisensiering er aktivert, kan samarbeidende redaksjoner hente artikkelen med kildehenvisning i Redaksjonsportalen.
+                                </p>
+                            </div>
+                            {posts.filter(p => p.status === 'published').length === 0 ? (
+                                <p className="text-sm text-ink-300 bg-white rounded-2xl border border-sand-dark/30 p-5 text-center">
+                                    Du har ingen publiserte artikler ennå.
+                                </p>
+                            ) : (
+                                <div className="space-y-2.5">
+                                    {posts.filter(p => p.status === 'published').map(p => (
+                                        <div key={p.id} className="bg-white rounded-2xl border border-sand-dark/30 p-4 shadow-sm flex items-center justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <Link href={`/posts/${p.slug}`} className="font-semibold text-ink text-sm hover:text-fjord truncate block">
+                                                    {p.title}
+                                                </Link>
+                                                <p className="text-[11px] text-ink-300 mt-0.5">
+                                                    {CATEGORY_LABELS[p.category] || p.category} · {new Date(p.createdAt).toLocaleDateString('nb-NO')}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={togglingPostId === p.id}
+                                                onClick={() => togglePostLicensing(p)}
+                                                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shrink-0 disabled:opacity-60 ${
+                                                    p.allowLicensing
+                                                        ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100'
+                                                        : 'bg-sand text-ink-400 border-sand-dark/50 hover:text-ink'
+                                                }`}
+                                            >
+                                                {togglingPostId === p.id ? 'Lagrer…' : p.allowLicensing ? 'Aktivert' : 'Av'}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+
+                        {/* Republication logs */}
+                        <section className="space-y-3">
+                            <h2 className="font-display font-bold text-ink text-lg">Registrerte viderepubliseringer</h2>
+                            {licensingUsageLogs.length === 0 ? (
+                                <p className="text-sm text-ink-300 bg-white rounded-2xl border border-sand-dark/30 p-5 text-center">
+                                    Ingen viderepubliseringer er registrert på artiklene dine ennå.
+                                </p>
+                            ) : (
+                                <div className="space-y-2.5">
+                                    {licensingUsageLogs.map(log => (
+                                        <div key={log.id} className="bg-white rounded-2xl border border-sand-dark/30 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-ink text-sm truncate">{log.postTitle}</p>
+                                                <p className="text-xs text-ink-400">
+                                                    {log.publicationName} · {new Date(log.createdAt).toLocaleDateString('nb-NO')}
+                                                    {log.note ? ` · ${log.note}` : ''}
+                                                </p>
+                                            </div>
+                                            {log.publishedUrl && (
+                                                <a
+                                                    href={log.publishedUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1 text-xs font-semibold text-fjord hover:underline shrink-0"
+                                                >
+                                                    <span>Åpne sak</span>
+                                                    <ExternalLink className="w-3 h-3" />
+                                                </a>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
                     </div>
                 )}
 

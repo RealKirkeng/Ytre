@@ -4,58 +4,340 @@ import { useState, useRef, useCallback, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PenLine, Eye, ArrowLeft, Loader2, ImagePlus, X, Bold, Italic, Heading2, Quote, ChevronDown, Map, Users, Tag, BookOpen, Link2, Clock, Check, UserPlus, AlignLeft, AlignCenter, AlignRight, Maximize2, ImageIcon, CornerDownRight } from 'lucide-react';
+import {
+    PenLine, Eye, ArrowLeft, Loader2, ImagePlus, X,
+    Bold, Italic, Underline, Heading2, Heading3, Quote,
+    List, ListOrdered, Minus, Undo2, Redo2, RemoveFormatting,
+    ChevronDown, Map, Users, Tag, BookOpen, Link2, Clock, Check,
+    UserPlus, AlignLeft, AlignCenter, AlignRight, Maximize2,
+    ImageIcon, CornerDownRight, Camera, Bot, Sparkles,
+    SlidersHorizontal, FileText, Info,
+} from 'lucide-react';
 import { NorwayMap, GeoFeature, GeoMode } from '@/components/NorwayMap';
-import { ArticleInlineImage } from '@/components/ArticleInlineImage';
+import { type InlineImageData } from '@/components/ArticleInlineImage';
+import { ArticleBody } from '@/components/ArticleBody';
+import { AiDisclosureBadge, AiDisclosureNotice } from '@/components/AiDisclosureBanner';
 import { compressImageFile } from '@/lib/image-utils';
 import { useAuth } from '@/hooks/useAuth';
+import {
+    CATEGORIES,
+    AUDIENCES,
+    PERSPECTIVES,
+    READING_LEVELS,
+    ORGANIZATION_LEVELS,
+    AI_DISCLOSURE_OPTIONS,
+    type AiDisclosure,
+    getAiDisclosureMeta,
+    formatPhotoCredit,
+} from '@/lib/constants';
+import { countArticleWords, estimateReadingMinutes } from '@/lib/text-utils';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface GeoRegion { level: GeoMode; id: string; name: string; }
 
-const CATEGORIES = [
-    { id: 'school', label: '📚 Skole' },
-    { id: 'politics', label: '🗳️ Politikk' },
-    { id: 'mental_health', label: '🧠 Psykisk helse' },
-    { id: 'society', label: '🌍 Samfunn' },
-    { id: 'environment', label: '🌱 Miljø' },
-    { id: 'technology', label: '💻 Teknologi' },
-    { id: 'infrastructure', label: '🏗️ Infrastruktur' },
-    { id: 'culture', label: '🎭 Kultur' },
-    { id: 'economy', label: '💰 Økonomi' },
-    { id: 'rights', label: '⚖️ Rettigheter' },
-];
+interface ActiveFormats {
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    h2: boolean;
+    h3: boolean;
+    blockquote: boolean;
+    ul: boolean;
+    ol: boolean;
+}
 
-const AUDIENCES = [
-    { id: 'everyone', label: '👥 Alle' },
-    { id: 'students', label: '🎓 Studenter & elever' },
-    { id: 'parents', label: '👨‍👩‍👧 Foreldre' },
-    { id: 'politicians', label: '🏛️ Politikere' },
-    { id: 'professionals', label: '💼 Fagfolk' },
-    { id: 'youth', label: '🌟 Ungdom 13–18' },
-    { id: 'local', label: '📍 Lokalbefolkning' },
-];
+const DEFAULT_AI_DISCLOSURE: AiDisclosure = { level: 'none' };
 
-const PERSPECTIVES = [
-    '🟢 For', '🔴 Mot', '⚖️ Nøytral analyse', '🔵 Personlig erfaring',
-    '🟡 Kritisk', '🟣 Visjonær', '🟠 Løsningsorientert',
-];
+// ─── HTML <-> Markdown helpers (non-destructive) ──────────────────────────────
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
-const READING_LEVELS = [
-    { id: 'simple', label: '☀️ Enkel – alle kan lese' },
-    { id: 'medium', label: '📖 Middels – krever litt kunnskap' },
-    { id: 'advanced', label: '🎓 Avansert – faglig dybde' },
-];
+function escapeAttr(value: string): string {
+    return escapeHtml(value);
+}
 
-const ORGANIZATION_LEVELS = [
-    { id: 'political_party', label: '🗳️ Politisk parti' },
-    { id: 'union', label: '🤝 Fagforening' },
-    { id: 'interest_group', label: '📣 Interesseorganisasjon' },
-    { id: 'business', label: '💼 Næringsliv' },
-    { id: 'ethnic_group', label: '🌍 Folkegruppe / Minoritet' },
-    { id: 'media', label: '📰 Media' },
-    { id: 'other', label: '📌 Annet' },
-];
+function renderInlineMarkdownToHtml(text: string): string {
+    const tokenRegex = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[\s\S]+?\*\*|<u>[\s\S]+?<\/u>|\*[^*\n]+\*)/g;
+    let out = '';
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = tokenRegex.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+            out += escapeHtml(text.slice(lastIndex, match.index));
+        }
+        const token = match[0];
+        const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+        if (linkMatch) {
+            const [, label, href] = linkMatch;
+            if (/^https?:\/\//i.test(href)) {
+                out += `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${renderInlineMarkdownToHtml(label)}</a>`;
+            } else {
+                out += escapeHtml(label);
+            }
+        } else if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+            out += `<strong>${renderInlineMarkdownToHtml(token.slice(2, -2))}</strong>`;
+        } else if (token.startsWith('<u>') && token.endsWith('</u>') && token.length > 7) {
+            out += `<u>${renderInlineMarkdownToHtml(token.slice(3, -4))}</u>`;
+        } else if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
+            out += `<em>${renderInlineMarkdownToHtml(token.slice(1, -1))}</em>`;
+        } else {
+            out += escapeHtml(token);
+        }
+        lastIndex = tokenRegex.lastIndex;
+    }
+
+    if (lastIndex < text.length) {
+        out += escapeHtml(text.slice(lastIndex));
+    }
+
+    return out;
+}
+
+function parseFigureData(fig: Element): InlineImageData | null {
+    const encoded = fig.getAttribute('data-image-encoded');
+    if (encoded) {
+        try {
+            return JSON.parse(decodeURIComponent(encoded));
+        } catch {
+            // fall through
+        }
+    }
+    const raw = fig.getAttribute('data-image');
+    if (raw) {
+        try {
+            return JSON.parse(raw);
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
+function renderInlineImageHtml(data: InlineImageData): string {
+    let sizeStyle = 'max-width: 520px;';
+    if (data.size === 'small') sizeStyle = 'max-width: 280px;';
+    else if (data.size === 'large' || data.align === 'full') sizeStyle = 'max-width: 100%; width: 100%;';
+
+    let alignStyle = 'margin: 1.5rem auto; display: block; clear: both;';
+    if (data.align === 'left') alignStyle = 'float: left; margin: 0.5rem 1.5rem 1rem 0; clear: left;';
+    else if (data.align === 'right') alignStyle = 'float: right; margin: 0.5rem 0 1rem 1.5rem; clear: right;';
+    else if (data.align === 'full') alignStyle = 'width: 100%; margin: 1.5rem 0; clear: both;';
+
+    const cleanData: InlineImageData = {
+        src: data.src,
+        align: data.align || 'center',
+        size: data.size || 'medium',
+        ...(data.caption?.trim() ? { caption: data.caption.trim() } : {}),
+        ...(data.photographer?.trim() ? { photographer: data.photographer.trim() } : {}),
+        ...(data.alt?.trim() ? { alt: data.alt.trim() } : {}),
+    };
+
+    const encoded = encodeURIComponent(JSON.stringify(cleanData));
+    const credit = formatPhotoCredit(cleanData.photographer);
+    const captionHtml = (cleanData.caption || credit)
+        ? `<figcaption style="font-size: 0.75rem; color: var(--text-muted); text-align: center; margin-top: 0.5rem; padding: 0 0.5rem; line-height: 1.5;">${
+            cleanData.caption ? `<span style="font-style: italic;">${escapeHtml(cleanData.caption)}</span>` : ''
+        }${
+            cleanData.caption && credit ? '<span style="margin: 0 0.375rem; opacity: 0.5;">·</span>' : ''
+        }${
+            credit ? `<span style="font-weight: 500; color: var(--text-dim);">${escapeHtml(credit)}</span>` : ''
+        }</figcaption>`
+        : '';
+
+    const altText = cleanData.alt || cleanData.caption || credit || 'Artikkelbilde';
+
+    return `<figure data-image-encoded="${encoded}" contenteditable="false" style="${alignStyle} ${sizeStyle}" class="inline-image-widget not-prose select-none my-4"><div class="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-md border border-sand-dark/40 bg-sand/40"><img src="${escapeAttr(cleanData.src)}" alt="${escapeAttr(altText)}" style="width: 100%; height: auto; max-height: 480px; object-fit: cover; display: block;" /><div class="inline-image-actions" style="position: absolute; top: 0.6rem; right: 0.6rem; display: flex; gap: 0.35rem;"><button type="button" data-image-action="edit" style="background: rgba(255,255,255,0.92); color: #1A1612; border: 1px solid rgba(26,22,18,0.12); border-radius: 9999px; padding: 0.25rem 0.65rem; font-size: 0.7rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.12);">Rediger</button><button type="button" data-image-action="delete" style="background: rgba(255,255,255,0.92); color: #b91c1c; border: 1px solid rgba(185,28,28,0.18); border-radius: 9999px; padding: 0.25rem 0.65rem; font-size: 0.7rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.12);">Fjern</button></div></div>${captionHtml}</figure>`;
+}
+
+function contentToHtml(content: string): string {
+    if (!content) return '';
+    return content.replace(/\r\n/g, '\n').split(/\n\n+/).filter(Boolean).map(block => {
+        const trimmed = block.trim();
+        if (!trimmed) return '';
+        if (trimmed.startsWith(':::image:') && trimmed.endsWith(':::')) {
+            try {
+                const data = JSON.parse(trimmed.slice(9, -3));
+                return renderInlineImageHtml(data);
+            } catch {
+                return `<p>${escapeHtml(trimmed)}</p>`;
+            }
+        }
+        if (/^---+$/.test(trimmed)) {
+            return '<hr />';
+        }
+        if (trimmed.startsWith('## ')) {
+            return `<h2>${renderInlineMarkdownToHtml(trimmed.slice(3))}</h2>`;
+        }
+        if (trimmed.startsWith('### ')) {
+            return `<h3>${renderInlineMarkdownToHtml(trimmed.slice(4))}</h3>`;
+        }
+        const lines = trimmed.split('\n').filter(Boolean);
+        if (lines.every(line => /^>\s?/.test(line))) {
+            const quoteBody = lines.map(line => renderInlineMarkdownToHtml(line.replace(/^>\s?/, ''))).join('<br/>');
+            return `<blockquote>${quoteBody}</blockquote>`;
+        }
+        if (lines.every(line => /^[-*]\s+/.test(line))) {
+            return `<ul>${lines.map(line => `<li>${renderInlineMarkdownToHtml(line.replace(/^[-*]\s+/, ''))}</li>`).join('')}</ul>`;
+        }
+        if (lines.every(line => /^\d+\.\s+/.test(line))) {
+            return `<ol>${lines.map(line => `<li>${renderInlineMarkdownToHtml(line.replace(/^\d+\.\s+/, ''))}</li>`).join('')}</ol>`;
+        }
+        return `<p>${lines.map(line => renderInlineMarkdownToHtml(line)).join('<br/>')}</p>`;
+    }).join('');
+}
+
+function serializeInlineNode(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) {
+        return (node.textContent || '').replace(/\u00a0/g, ' ');
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+    const el = node as HTMLElement;
+    const tag = el.tagName.toLowerCase();
+
+    if (tag === 'br') return '\n';
+    if (tag === 'figure' && (el.hasAttribute('data-image-encoded') || el.hasAttribute('data-image'))) {
+        return '';
+    }
+
+    const inner = Array.from(el.childNodes).map(serializeInlineNode).join('');
+    if (!inner) return '';
+
+    if (tag === 'strong' || tag === 'b') {
+        const leading = inner.match(/^\s*/)?.[0] || '';
+        const trailing = inner.match(/\s*$/)?.[0] || '';
+        const core = inner.trim();
+        return core ? `${leading}**${core}**${trailing}` : inner;
+    }
+    if (tag === 'em' || tag === 'i') {
+        const leading = inner.match(/^\s*/)?.[0] || '';
+        const trailing = inner.match(/\s*$/)?.[0] || '';
+        const core = inner.trim();
+        return core ? `${leading}*${core}*${trailing}` : inner;
+    }
+    if (tag === 'u') {
+        const leading = inner.match(/^\s*/)?.[0] || '';
+        const trailing = inner.match(/\s*$/)?.[0] || '';
+        const core = inner.trim();
+        return core ? `${leading}<u>${core}</u>${trailing}` : inner;
+    }
+    if (tag === 'a') {
+        const href = el.getAttribute('href')?.trim() || '';
+        if (/^https?:\/\//i.test(href)) {
+            const label = inner.trim() || href;
+            return `[${label}](${href})`;
+        }
+        return inner;
+    }
+    return inner;
+}
+
+function serializeBlockNodes(parent: Node, blocks: string[]): void {
+    parent.childNodes.forEach(node => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            const text = (node.textContent || '').replace(/\u00a0/g, ' ').trim();
+            if (text) blocks.push(text);
+            return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+        const el = node as HTMLElement;
+        const tag = el.tagName.toLowerCase();
+
+        if (tag === 'figure' && (el.hasAttribute('data-image-encoded') || el.hasAttribute('data-image'))) {
+            const data = parseFigureData(el);
+            if (data) blocks.push(`:::image:${JSON.stringify(data)}:::`);
+            return;
+        }
+
+        if (tag === 'hr') {
+            blocks.push('---');
+            return;
+        }
+
+        // For div containers that wrap other block elements, recurse in DOM order first
+        if (tag === 'div' && Array.from(el.children).some(c => /^(p|div|h2|h3|blockquote|ul|ol|hr|figure)$/i.test(c.tagName))) {
+            serializeBlockNodes(el, blocks);
+            return;
+        }
+
+        // Check if an inline wrapper/paragraph contains embedded figure widgets without mutating the live DOM
+        const nestedFigures = Array.from(el.querySelectorAll('figure[data-image-encoded], figure[data-image]'));
+        if (nestedFigures.length > 0 && tag !== 'figure') {
+            nestedFigures.forEach(fig => {
+                const data = parseFigureData(fig);
+                if (data) blocks.push(`:::image:${JSON.stringify(data)}:::`);
+            });
+            const textWithoutFigures = Array.from(el.childNodes).map(serializeInlineNode).join('').trim();
+            if (textWithoutFigures) blocks.push(textWithoutFigures);
+            return;
+        }
+
+        if (tag === 'h2') {
+            const text = Array.from(el.childNodes).map(serializeInlineNode).join('').replace(/\n+/g, ' ').trim();
+            if (text) blocks.push(`## ${text}`);
+            return;
+        }
+        if (tag === 'h3') {
+            const text = Array.from(el.childNodes).map(serializeInlineNode).join('').replace(/\n+/g, ' ').trim();
+            if (text) blocks.push(`### ${text}`);
+            return;
+        }
+        if (tag === 'blockquote') {
+            const text = Array.from(el.childNodes).map(serializeInlineNode).join('').trim();
+            if (text) {
+                const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+                if (lines.length) blocks.push(lines.map(l => `> ${l}`).join('\n'));
+            }
+            return;
+        }
+        if (tag === 'ul') {
+            const items = Array.from(el.children)
+                .filter(c => c.tagName.toLowerCase() === 'li')
+                .map(li => Array.from(li.childNodes).map(serializeInlineNode).join('').replace(/\n+/g, ' ').trim())
+                .filter(Boolean);
+            if (items.length) blocks.push(items.map(item => `- ${item}`).join('\n'));
+            return;
+        }
+        if (tag === 'ol') {
+            const items = Array.from(el.children)
+                .filter(c => c.tagName.toLowerCase() === 'li')
+                .map(li => Array.from(li.childNodes).map(serializeInlineNode).join('').replace(/\n+/g, ' ').trim())
+                .filter(Boolean);
+            if (items.length) blocks.push(items.map((item, idx) => `${idx + 1}. ${item}`).join('\n'));
+            return;
+        }
+
+        const text = Array.from(el.childNodes).map(serializeInlineNode).join('').replace(/\n{3,}/g, '\n\n').trim();
+        if (text) blocks.push(text);
+    });
+}
+
+function htmlToContent(container: HTMLElement): string {
+    const blocks: string[] = [];
+    serializeBlockNodes(container, blocks);
+    return blocks.join('\n\n');
+}
+
+function normalizeUrl(raw: string): string | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+        return parsed.toString();
+    } catch {
+        return null;
+    }
+}
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 type ToastType = 'success' | 'error';
@@ -73,12 +355,12 @@ function Toast({ message, type, onClose }: { message: string; type: ToastType; o
 
 // ─── Dropdown Panel ────────────────────────────────────────────────────────────
 function DropdownPanel({
-    icon: Icon, label, badge, color = 'fjord', children,
+    icon: Icon, label, badge, highlight = false, children,
 }: {
     icon: React.ComponentType<{ className?: string }>;
     label: string;
     badge?: string | number;
-    color?: string;
+    highlight?: boolean;
     children: React.ReactNode;
 }) {
     const [open, setOpen] = useState(false);
@@ -98,17 +380,18 @@ function DropdownPanel({
             <button
                 type="button"
                 onClick={() => setOpen(o => !o)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium border transition-all ${open || badge
-                    ? 'border-fjord/50 bg-fjord/8 text-fjord-dark'
-                    : 'border-sand-dark/50 text-ink-400 hover:text-ink hover:border-fjord/30 bg-white'
-                    }`}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium border transition-all ${
+                    open || badge || highlight
+                        ? 'border-fjord/50 bg-fjord/10 text-ink'
+                        : 'border-sand-dark/50 text-ink-400 hover:text-ink hover:border-fjord/30 bg-white'
+                }`}
             >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{label}</span>
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="max-w-[160px] truncate">{label}</span>
                 {badge ? (
                     <span className="bg-fjord text-white text-xs rounded-full px-1.5 py-0.5 leading-none font-bold">{badge}</span>
                 ) : (
-                    <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`w-3 h-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
                 )}
             </button>
             <AnimatePresence>
@@ -118,14 +401,122 @@ function DropdownPanel({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -6, scale: 0.97 }}
                         transition={{ duration: 0.12 }}
-                        className="absolute top-full mt-1.5 left-0 z-50 min-w-[260px] xs:min-w-[280px] max-w-[calc(100vw-2rem)] rounded-2xl border border-sand-dark/30 shadow-2xl overflow-hidden"
-                        style={{ background: 'rgba(255,253,250,0.98)', backdropFilter: 'blur(20px)' }}
+                        className="absolute top-full mt-1.5 left-0 z-50 min-w-[270px] sm:min-w-[300px] max-w-[calc(100vw-2.5rem)] rounded-2xl border shadow-2xl overflow-hidden"
+                        style={{ backgroundColor: 'var(--popover-bg)', borderColor: 'var(--card-border)' }}
                     >
                         {children}
                     </motion.div>
                 )}
             </AnimatePresence>
         </div>
+    );
+}
+
+// ─── AI Disclosure Dropdown (EU AI Act art. 50) ───────────────────────────────
+function AiDisclosureDropdown({
+    disclosure,
+    setDisclosure,
+}: {
+    disclosure: AiDisclosure;
+    setDisclosure: React.Dispatch<React.SetStateAction<AiDisclosure>>;
+}) {
+    const activeMeta = getAiDisclosureMeta(disclosure.level);
+    const hasAi = disclosure.level !== 'none';
+    const Icon = disclosure.level === 'proofread' ? Sparkles : Bot;
+
+    return (
+        <DropdownPanel
+            icon={Icon}
+            label={hasAi && activeMeta ? activeMeta.shortLabel : 'AI-merking'}
+            badge={hasAi ? 'EU' : undefined}
+            highlight={hasAi}
+        >
+            <div className="p-3 border-b border-sand-dark/20">
+                <p className="text-xs font-semibold text-ink flex items-center gap-1.5">
+                    <Bot className="w-3.5 h-3.5 text-fjord" />
+                    <span>AI-deklarasjon (EU AI Act art. 50)</span>
+                </p>
+                <p className="text-[11px] text-ink-300 mt-0.5 leading-snug">
+                    Oppgi ærlig om kunstig intelligens er brukt i arbeidet med artikkelen.
+                </p>
+            </div>
+            <div className="p-2 flex flex-col gap-1 max-h-[340px] overflow-y-auto">
+                {AI_DISCLOSURE_OPTIONS.map(opt => {
+                    const selected = disclosure.level === opt.id;
+                    return (
+                        <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                                setDisclosure(prev => ({
+                                    level: opt.id,
+                                    tool: opt.id === 'none' ? undefined : prev.tool,
+                                    note: opt.id === 'none' ? undefined : prev.note,
+                                    humanReviewed: opt.id === 'none' ? false : prev.humanReviewed,
+                                }))
+                            }
+                            className={`px-3 py-2.5 rounded-xl text-left border transition-all ${
+                                selected
+                                    ? 'bg-fjord/10 border-fjord/50 text-ink'
+                                    : 'border-transparent text-ink-500 hover:bg-sand/70'
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-ink">{opt.label}</span>
+                                {selected && <Check className="w-3.5 h-3.5 text-fjord shrink-0" />}
+                            </div>
+                            <p className="text-[11px] text-ink-300 mt-0.5 leading-snug">{opt.description}</p>
+                        </button>
+                    );
+                })}
+
+                {hasAi && (
+                    <div className="mt-1 pt-2.5 px-2 pb-1 border-t border-sand-dark/20 space-y-2.5">
+                        <div>
+                            <label className="block text-[10px] font-bold text-ink-300 uppercase tracking-wider mb-1">
+                                AI-verktøy (valgfritt)
+                            </label>
+                            <input
+                                type="text"
+                                value={disclosure.tool || ''}
+                                onChange={e => setDisclosure(prev => ({ ...prev, tool: e.target.value }))}
+                                maxLength={80}
+                                placeholder="F.eks. ChatGPT, Claude, Gemini…"
+                                className="w-full text-xs px-3 py-2 rounded-lg bg-sand border border-sand-dark/40 outline-none focus:border-fjord/50 text-ink"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[10px] font-bold text-ink-300 uppercase tracking-wider mb-1">
+                                Hvordan ble AI brukt? (valgfritt)
+                            </label>
+                            <input
+                                type="text"
+                                value={disclosure.note || ''}
+                                onChange={e => setDisclosure(prev => ({ ...prev, note: e.target.value }))}
+                                maxLength={200}
+                                placeholder="F.eks. rettskriving, disposisjon, oversettelse…"
+                                className="w-full text-xs px-3 py-2 rounded-lg bg-sand border border-sand-dark/40 outline-none focus:border-fjord/50 text-ink"
+                            />
+                        </div>
+                        <label className="flex items-start gap-2 cursor-pointer pt-0.5">
+                            <input
+                                type="checkbox"
+                                checked={Boolean(disclosure.humanReviewed)}
+                                onChange={e => setDisclosure(prev => ({ ...prev, humanReviewed: e.target.checked }))}
+                                className="mt-0.5 accent-fjord"
+                            />
+                            <span className="text-[11px] text-ink-400 leading-snug">
+                                Jeg har gjennomgått, faktasjekket og står ansvarlig for teksten (EU AI Act art. 50).
+                            </span>
+                        </label>
+                        <p className="flex items-start gap-1.5 text-[10px] text-ink-300 leading-snug pt-1">
+                            <Info className="w-3 h-3 shrink-0 mt-0.5" />
+                            <span>Merkingen vises tydelig øverst i den publiserte artikkelen for leserne.</span>
+                        </p>
+                    </div>
+                )}
+            </div>
+        </DropdownPanel>
     );
 }
 
@@ -152,31 +543,28 @@ function MapDropdown({ regions, setRegions }: {
                 <p className="text-xs font-semibold text-ink mb-2">📍 Geografisk rekkevidde</p>
                 <p className="text-xs text-ink-300">Klikk på kartet for å velge område</p>
             </div>
-            {/* Tabs */}
             <div className="flex gap-2 px-3 pt-2.5">
                 {(['fylke', 'kommune'] as GeoMode[]).map(m => (
-                    <button key={m} onClick={() => setGeoMode(m)}
+                    <button key={m} type="button" onClick={() => setGeoMode(m)}
                         className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${geoMode === m ? 'btn-universal' : 'bg-sand text-ink-400 hover:text-ink'}`}>
                         {m === 'fylke' ? 'Fylke' : 'Kommune'}
                     </button>
                 ))}
             </div>
-            {/* Map */}
             <div className="px-3 pb-1 pt-2 max-h-80 overflow-auto">
                 <NorwayMap mode={geoMode} selected={selectedIds} onSelect={handleSelect} />
             </div>
-            {/* Selected chips */}
             {regions.length > 0 && (
                 <div className="px-3 py-2 border-t border-sand-dark/20 flex flex-wrap gap-1.5">
                     {regions.map(r => (
                         <span key={`${r.level}-${r.id}`}
                             className="inline-flex items-center gap-1 bg-fjord/10 text-fjord-dark text-xs font-medium px-2.5 py-1 rounded-full">
                             {r.name}
-                            <button onClick={() => setRegions(p => p.filter(x => !(x.level === r.level && x.id === r.id)))}
+                            <button type="button" onClick={() => setRegions(p => p.filter(x => !(x.level === r.level && x.id === r.id)))}
                                 className="hover:text-red-400 transition-colors"><X className="w-2.5 h-2.5" /></button>
                         </span>
                     ))}
-                    <button onClick={() => setRegions([])} className="text-xs text-ink-300 hover:text-red-400 underline transition-colors ml-auto">Fjern alle</button>
+                    <button type="button" onClick={() => setRegions([])} className="text-xs text-ink-300 hover:text-red-400 underline transition-colors ml-auto">Fjern alle</button>
                 </div>
             )}
         </DropdownPanel>
@@ -195,8 +583,8 @@ function AudienceDropdown({ audience, setAudience }: { audience: string[]; setAu
             </div>
             <div className="p-2 flex flex-col gap-0.5">
                 {AUDIENCES.map(a => (
-                    <button key={a.id} onClick={() => toggle(a.id)}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-left transition-all ${audience.includes(a.id) ? 'bg-fjord/10 text-fjord-dark font-semibold' : 'text-ink-500 hover:bg-sand'
+                    <button key={a.id} type="button" onClick={() => toggle(a.id)}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-left transition-all ${audience.includes(a.id) ? 'bg-fjord/10 text-ink font-semibold' : 'text-ink-500 hover:bg-sand'
                             }`}>
                         <span className={`w-3.5 h-3.5 rounded border-2 flex-shrink-0 flex items-center justify-center transition-all ${audience.includes(a.id) ? 'bg-fjord border-fjord' : 'border-sand-dark/60'
                             }`}>
@@ -220,8 +608,8 @@ function AngleDropdown({ angle, setAngle }: { angle: string; setAngle: (v: strin
             </div>
             <div className="p-2 flex flex-col gap-0.5">
                 {PERSPECTIVES.map(p => (
-                    <button key={p} onClick={() => setAngle(angle === p ? '' : p)}
-                        className={`px-3 py-2 rounded-xl text-sm text-left transition-all ${angle === p ? 'bg-fjord/10 text-fjord-dark font-semibold' : 'text-ink-500 hover:bg-sand'
+                    <button key={p} type="button" onClick={() => setAngle(angle === p ? '' : p)}
+                        className={`px-3 py-2 rounded-xl text-sm text-left transition-all ${angle === p ? 'bg-fjord/10 text-ink font-semibold' : 'text-ink-500 hover:bg-sand'
                             }`}>{p}</button>
                 ))}
             </div>
@@ -239,8 +627,8 @@ function ReadingLevelDropdown({ level, setLevel }: { level: string; setLevel: (v
             </div>
             <div className="p-2 flex flex-col gap-0.5">
                 {READING_LEVELS.map(r => (
-                    <button key={r.id} onClick={() => setLevel(level === r.id ? '' : r.id)}
-                        className={`px-3 py-2 rounded-xl text-sm text-left transition-all ${level === r.id ? 'bg-fjord/10 text-fjord-dark font-semibold' : 'text-ink-500 hover:bg-sand'
+                    <button key={r.id} type="button" onClick={() => setLevel(level === r.id ? '' : r.id)}
+                        className={`px-3 py-2 rounded-xl text-sm text-left transition-all ${level === r.id ? 'bg-fjord/10 text-ink font-semibold' : 'text-ink-500 hover:bg-sand'
                             }`}>{r.label}</button>
                 ))}
             </div>
@@ -267,11 +655,11 @@ function SourcesDropdown({ sources, setSources }: { sources: string[]; setSource
                 <div className="flex gap-2">
                     <input
                         value={input} onChange={e => setInput(e.target.value)}
-                        onKeyDown={e => e.key === 'Enter' && add()}
+                        onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), add())}
                         placeholder="URL eller kildenavn…"
                         className="flex-1 text-xs px-3 py-2 rounded-lg bg-sand border border-sand-dark/40 outline-none focus:border-fjord/50 text-ink"
                     />
-                    <button onClick={add}
+                    <button type="button" onClick={add}
                         className="btn-universal px-3 py-2 rounded-lg text-xs font-semibold">
                         + Legg til
                     </button>
@@ -281,7 +669,7 @@ function SourcesDropdown({ sources, setSources }: { sources: string[]; setSource
                         {sources.map((s, i) => (
                             <div key={i} className="flex items-center gap-2 text-xs text-ink-400 bg-sand px-2.5 py-1.5 rounded-lg">
                                 <span className="flex-1 truncate">{s}</span>
-                                <button onClick={() => setSources(sources.filter((_, j) => j !== i))}
+                                <button type="button" onClick={() => setSources(sources.filter((_, j) => j !== i))}
                                     className="hover:text-red-400 transition-colors flex-shrink-0"><X className="w-3 h-3" /></button>
                             </div>
                         ))}
@@ -326,7 +714,7 @@ function OrganizationDropdown({ organization, setOrganization, position, setPosi
                     />
                 </div>
                 <div>
-                    <label className="block text-[10px] font-bold text-ink-300 uppercase tracking-widest mb-1.5">Type Organisasjon</label>
+                    <label className="block text-[10px] font-bold text-ink-300 uppercase tracking-widest mb-1.5">Type organisasjon</label>
                     <select
                         value={orgLevel}
                         onChange={e => setOrgLevel(e.target.value)}
@@ -405,25 +793,55 @@ function CoAuthorsDropdown({ coAuthors, setCoAuthors }: { coAuthors: string[]; s
     );
 }
 
-// ─── Inline Image Insertion Modal ─────────────────────────────────────────────
+// ─── Inline Image Insertion / Edit Modal ──────────────────────────────────────
 function InlineImageModal({
     open,
+    initialData,
     onClose,
-    onInsert,
+    onSave,
 }: {
     open: boolean;
+    initialData?: InlineImageData | null;
     onClose: () => void;
-    onInsert: (data: { src: string; align: 'full' | 'left' | 'center' | 'right'; size: 'small' | 'medium' | 'large'; caption?: string; alt?: string }) => void;
+    onSave: (data: InlineImageData) => void;
 }) {
     const [filePreview, setFilePreview] = useState<string | null>(null);
     const [urlInput, setUrlInput] = useState('');
     const [align, setAlign] = useState<'full' | 'left' | 'center' | 'right'>('center');
     const [size, setSize] = useState<'small' | 'medium' | 'large'>('medium');
     const [caption, setCaption] = useState('');
+    const [photographer, setPhotographer] = useState('');
     const [alt, setAlt] = useState('');
     const fileRef = useRef<HTMLInputElement>(null);
 
+    useEffect(() => {
+        if (!open) return;
+        if (initialData) {
+            if (initialData.src.startsWith('data:')) {
+                setFilePreview(initialData.src);
+                setUrlInput('');
+            } else {
+                setFilePreview(null);
+                setUrlInput(initialData.src);
+            }
+            setAlign(initialData.align || 'center');
+            setSize(initialData.size || 'medium');
+            setCaption(initialData.caption || '');
+            setPhotographer(initialData.photographer || '');
+            setAlt(initialData.alt || '');
+        } else {
+            setFilePreview(null);
+            setUrlInput('');
+            setAlign('center');
+            setSize('medium');
+            setCaption('');
+            setPhotographer('');
+            setAlt('');
+        }
+    }, [open, initialData]);
+
     const activeSrc = filePreview || urlInput.trim();
+    const creditPreview = formatPhotoCredit(photographer);
 
     const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -444,19 +862,16 @@ function InlineImageModal({
         }
     };
 
-    const handleInsert = () => {
+    const handleSave = () => {
         if (!activeSrc) return;
-        onInsert({
+        onSave({
             src: activeSrc,
             align,
             size,
             caption: caption.trim() || undefined,
+            photographer: photographer.trim() || undefined,
             alt: alt.trim() || undefined,
         });
-        setFilePreview(null);
-        setUrlInput('');
-        setCaption('');
-        setAlt('');
         onClose();
     };
 
@@ -469,14 +884,17 @@ function InlineImageModal({
                 initial={{ opacity: 0, scale: 0.95, y: 15 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 15 }}
-                className="relative bg-white rounded-3xl border border-sand-dark/40 shadow-2xl p-5 sm:p-7 max-w-lg w-full max-h-[90vh] overflow-y-auto z-10 space-y-5"
+                className="relative rounded-3xl border shadow-2xl p-5 sm:p-7 max-w-lg w-full max-h-[90vh] overflow-y-auto z-10 space-y-5"
+                style={{ backgroundColor: 'var(--popover-bg)', borderColor: 'var(--card-border)' }}
             >
                 <div className="flex items-center justify-between border-b border-sand-dark/20 pb-3">
                     <div className="flex items-center gap-2">
                         <ImageIcon className="w-5 h-5 text-fjord" />
-                        <h3 className="font-display text-lg font-bold text-ink">Sett inn bilde i artikkelen</h3>
+                        <h3 className="font-display text-lg font-bold text-ink">
+                            {initialData ? 'Rediger bilde i artikkelen' : 'Sett inn bilde i artikkelen'}
+                        </h3>
                     </div>
-                    <button onClick={onClose} className="p-1 rounded-full hover:bg-sand text-ink-300 hover:text-ink">
+                    <button type="button" onClick={onClose} className="p-1 rounded-full hover:bg-sand text-ink-300 hover:text-ink">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -491,7 +909,7 @@ function InlineImageModal({
                             <button
                                 type="button"
                                 onClick={() => { setFilePreview(null); setUrlInput(''); if (fileRef.current) fileRef.current.value = ''; }}
-                                className="absolute top-2 right-2 bg-white/80 hover:bg-white p-1.5 rounded-full shadow-sm text-ink transition-colors"
+                                className="absolute top-2 right-2 bg-white/90 hover:bg-white p-1.5 rounded-full shadow-sm text-ink transition-colors"
                             >
                                 <X className="w-4 h-4" />
                             </button>
@@ -505,12 +923,14 @@ function InlineImageModal({
                             >
                                 <ImagePlus className="w-6 h-6 text-fjord" />
                                 <span className="text-sm font-semibold text-ink">Last opp bilde fra enheten</span>
-                                <span className="text-xs text-ink-300">JPG, PNG, WebP — maks 5 MB</span>
+                                <span className="text-xs text-ink-300">JPG, PNG, WebP (maks 5 MB)</span>
                             </button>
                             <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} className="hidden" />
 
-                            <div className="relative text-center my-2">
-                                <span className="text-[11px] uppercase tracking-widest text-ink-300 bg-white px-2">eller bilde-lenke</span>
+                            <div className="flex items-center gap-3 my-2 text-[11px] uppercase tracking-widest text-ink-300">
+                                <span className="h-px flex-1 bg-sand-dark/40" />
+                                <span>eller bilde-lenke</span>
+                                <span className="h-px flex-1 bg-sand-dark/40" />
                             </div>
 
                             <input
@@ -542,7 +962,7 @@ function InlineImageModal({
                                     type="button"
                                     onClick={() => setAlign(item.id)}
                                     className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-xs font-medium transition-all ${isSel
-                                        ? 'bg-fjord/10 border-fjord text-fjord-dark font-bold shadow-2xs'
+                                        ? 'bg-fjord/10 border-fjord text-ink font-bold'
                                         : 'border-sand-dark/40 text-ink-400 hover:text-ink hover:bg-sand/40'}`}
                                 >
                                     <Icon className="w-3.5 h-3.5" />
@@ -569,7 +989,7 @@ function InlineImageModal({
                                     type="button"
                                     onClick={() => setSize(item.id)}
                                     className={`py-2 px-2 rounded-xl border text-xs font-medium text-center transition-all ${isSel
-                                        ? 'bg-fjord/10 border-fjord text-fjord-dark font-bold shadow-2xs'
+                                        ? 'bg-fjord/10 border-fjord text-ink font-bold'
                                         : 'border-sand-dark/40 text-ink-400 hover:text-ink hover:bg-sand/40'}`}
                                 >
                                     {item.label}
@@ -579,27 +999,49 @@ function InlineImageModal({
                     </div>
                 </div>
 
-                {/* Bildetekst */}
-                <div>
-                    <label className="block text-xs font-bold text-ink-400 uppercase tracking-wider mb-1.5">Bildetekst (valgfritt)</label>
-                    <input
-                        type="text"
-                        value={caption}
-                        onChange={e => setCaption(e.target.value)}
-                        placeholder="Liten tekst som vises under bildet…"
-                        className="w-full px-3.5 py-2 rounded-xl border border-sand-dark/50 text-xs text-ink bg-white outline-none focus:border-fjord"
-                    />
+                {/* Bildetekst & Fotograf */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label className="block text-xs font-bold text-ink-400 uppercase tracking-wider mb-1.5">
+                            Bildetekst (valgfritt)
+                        </label>
+                        <input
+                            type="text"
+                            value={caption}
+                            onChange={e => setCaption(e.target.value)}
+                            placeholder="Kort tekst under bildet…"
+                            className="w-full px-3.5 py-2 rounded-xl border border-sand-dark/50 text-xs text-ink bg-sand/30 outline-none focus:border-fjord"
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-ink-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                            <Camera className="w-3 h-3" />
+                            <span>Fotograf / kreditering</span>
+                        </label>
+                        <input
+                            type="text"
+                            value={photographer}
+                            onChange={e => setPhotographer(e.target.value)}
+                            placeholder="F.eks. Ola Nordmann eller NTB"
+                            className="w-full px-3.5 py-2 rounded-xl border border-sand-dark/50 text-xs text-ink bg-sand/30 outline-none focus:border-fjord"
+                        />
+                        {creditPreview && (
+                            <p className="text-[11px] text-ink-300 mt-1">Vises som: <strong className="text-ink-400">{creditPreview}</strong></p>
+                        )}
+                    </div>
                 </div>
 
                 {/* Alt-tekst */}
                 <div>
-                    <label className="block text-xs font-bold text-ink-400 uppercase tracking-wider mb-1.5">Alt-tekst hvis bildet ikke laster (frivillig)</label>
+                    <label className="block text-xs font-bold text-ink-400 uppercase tracking-wider mb-1.5">
+                        Alt-tekst hvis bildet ikke laster (valgfritt)
+                    </label>
                     <input
                         type="text"
                         value={alt}
                         onChange={e => setAlt(e.target.value)}
                         placeholder="Kort beskrivelse for tilgjengelighet…"
-                        className="w-full px-3.5 py-2 rounded-xl border border-sand-dark/50 text-xs text-ink bg-white outline-none focus:border-fjord"
+                        className="w-full px-3.5 py-2 rounded-xl border border-sand-dark/50 text-xs text-ink bg-sand/30 outline-none focus:border-fjord"
                     />
                 </div>
 
@@ -615,10 +1057,10 @@ function InlineImageModal({
                     <button
                         type="button"
                         disabled={!activeSrc}
-                        onClick={handleInsert}
+                        onClick={handleSave}
                         className="btn-universal px-5 py-2 rounded-xl text-xs font-semibold active:scale-95 disabled:opacity-50"
                     >
-                        Sett inn bilde
+                        {initialData ? 'Oppdater bilde' : 'Sett inn bilde'}
                     </button>
                 </div>
             </motion.div>
@@ -632,145 +1074,6 @@ function formatAuthors(author: string, coAuthors?: string[]): string {
     if (all.length === 1) return all[0];
     if (all.length === 2) return `Av ${all[0]} og ${all[1]}`;
     return `Av ${all.slice(0, -1).join(', ')} og ${all[all.length - 1]}`;
-}
-
-function renderInlineImageHtml(data: { src: string; align: string; size: string; caption?: string; alt?: string }) {
-    let sizeStyle = 'max-width: 520px;';
-    if (data.size === 'small') sizeStyle = 'max-width: 280px;';
-    else if (data.size === 'large' || data.align === 'full') sizeStyle = 'max-width: 100%; width: 100%;';
-
-    let alignStyle = 'margin: 1.5rem auto; display: block; clear: both;';
-    if (data.align === 'left') alignStyle = 'float: left; margin: 0.5rem 1.5rem 1rem 0; clear: left;';
-    else if (data.align === 'right') alignStyle = 'float: right; margin: 0.5rem 0 1rem 1.5rem; clear: right;';
-    else if (data.align === 'full') alignStyle = 'width: 100%; margin: 1.5rem 0; clear: both;';
-
-    const json = JSON.stringify(data).replace(/'/g, '&apos;');
-    return `<figure data-image='${json}' contenteditable="false" style="${alignStyle} ${sizeStyle}" class="inline-image-widget not-prose select-none my-4">
-        <div class="rounded-2xl sm:rounded-3xl overflow-hidden shadow-md border border-sand-dark/40 bg-sand/40">
-            <img src="${data.src}" alt="${data.alt || data.caption || 'Artikkelbilde'}" style="width: 100%; height: auto; max-height: 480px; object-fit: cover; display: block; border-radius: 1rem;" />
-        </div>
-        ${data.caption ? `<figcaption style="font-size: 0.75rem; color: #7A7269; text-align: center; font-style: italic; margin-top: 0.5rem; padding: 0 0.5rem;">${data.caption}</figcaption>` : ''}
-    </figure><p><br/></p>`;
-}
-
-function contentToHtml(content: string): string {
-    if (!content) return '';
-    return content.split('\n\n').filter(Boolean).map(para => {
-        if (para.startsWith(':::image:')) {
-            try {
-                const data = JSON.parse(para.slice(9, -3));
-                return renderInlineImageHtml(data);
-            } catch {
-                return `<p>${para}</p>`;
-            }
-        }
-        if (para.startsWith('## ')) {
-            return `<h2>${para.slice(3)}</h2>`;
-        }
-        if (para.startsWith('### ')) {
-            return `<h3>${para.slice(4)}</h3>`;
-        }
-        if (para.startsWith('> ')) {
-            return `<blockquote>${para.slice(2)}</blockquote>`;
-        }
-        const formatted = para
-            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-            .replace(/\*(.*?)\*/g, '<em>$1</em>')
-            .replace(/\n/g, '<br/>');
-        return `<p>${formatted}</p>`;
-    }).join('');
-}
-
-function htmlToContent(container: HTMLElement): string {
-    const blocks: string[] = [];
-
-    container.childNodes.forEach(node => {
-        if (node.nodeType === Node.ELEMENT_NODE) {
-            const el = node as HTMLElement;
-            const tag = el.tagName.toLowerCase();
-
-            if (el.hasAttribute('data-image')) {
-                const json = el.getAttribute('data-image');
-                if (json) blocks.push(`:::image:${json}:::`);
-                return;
-            }
-
-            const figures = el.querySelectorAll('figure[data-image]');
-            figures.forEach(fig => {
-                const json = fig.getAttribute('data-image');
-                if (json) blocks.push(`:::image:${json}:::`);
-                fig.remove();
-            });
-
-            if (tag === 'h2') {
-                const text = el.textContent?.trim();
-                if (text) blocks.push(`## ${text}`);
-                return;
-            }
-            if (tag === 'h3') {
-                const text = el.textContent?.trim();
-                if (text) blocks.push(`### ${text}`);
-                return;
-            }
-            if (tag === 'blockquote') {
-                const text = el.textContent?.trim();
-                if (text) blocks.push(`> ${text}`);
-                return;
-            }
-
-            let html = el.innerHTML;
-            let text = html
-                .replace(/<strong>([\s\S]*?)<\/strong>/gi, '**$1**')
-                .replace(/<b>([\s\S]*?)<\/b>/gi, '**$1**')
-                .replace(/<em>([\s\S]*?)<\/em>/gi, '*$1*')
-                .replace(/<i>([\s\S]*?)<\/i>/gi, '*$1*')
-                .replace(/<br\s*\/?>/gi, '\n')
-                .replace(/<[^>]+>/g, '')
-                .trim();
-
-            if (text) blocks.push(text);
-        } else if (node.nodeType === Node.TEXT_NODE) {
-            const text = node.textContent?.trim();
-            if (text) blocks.push(text);
-        }
-    });
-
-    return blocks.join('\n\n');
-}
-
-// ─── Reading Time Display ─────────────────────────────────────────────────────
-function ReadingTimeBadge({ wordCount }: { wordCount: number }) {
-    const minutes = Math.max(1, Math.ceil(wordCount / 200));
-    return (
-        <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm text-ink-300 border border-sand-dark/30 bg-white">
-            <Clock className="w-3.5 h-3.5" />
-            <span>{wordCount} ord · ~{minutes} min</span>
-        </div>
-    );
-}
-
-// ─── Preview renderer ─────────────────────────────────────────────────────────
-function renderBody(text: string) {
-    if (!text) return null;
-    return text.split('\n\n').filter(Boolean).map((para, i) => {
-        if (para.startsWith(':::image:')) {
-            try {
-                const data = JSON.parse(para.slice(9, -3));
-                return <ArticleInlineImage key={i} {...data} />;
-            } catch {
-                return null;
-            }
-        }
-        if (para.startsWith('## ')) return <h2 key={i} className="font-display text-2xl font-bold text-ink mt-8 mb-3">{para.slice(3)}</h2>;
-        if (para.startsWith('### ')) return <h3 key={i} className="font-display text-xl font-semibold text-ink mt-6 mb-2">{para.slice(4)}</h3>;
-        if (para.startsWith('> ')) return <blockquote key={i} className="border-l-4 border-fjord/40 pl-4 italic text-ink-400 my-4">{para.slice(2)}</blockquote>;
-        const parts = para.split(/(\*\*.*?\*\*|\*.*?\*)/g).map((chunk, j) => {
-            if (chunk.startsWith('**') && chunk.endsWith('**')) return <strong key={j}>{chunk.slice(2, -2)}</strong>;
-            if (chunk.startsWith('*') && chunk.endsWith('*')) return <em key={j}>{chunk.slice(1, -1)}</em>;
-            return chunk;
-        });
-        return <p key={i} className="text-ink-500 leading-[1.85] mb-5 text-[1.08rem]">{parts}</p>;
-    });
 }
 
 type ReplyStance = 'motinnlegg' | 'tilsvar' | 'stotte';
@@ -789,15 +1092,20 @@ function SkrivPageContent() {
     const svarSlug = searchParams.get('svar');
     const draftKey = svarSlug ? `ytre_draft_reply_${svarSlug}` : 'ytre_draft_v1';
     const { user } = useAuth();
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
     const editorRef = useRef<HTMLDivElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const draftLoadedRef = useRef(false);
+    const savedRangeRef = useRef<Range | null>(null);
+    const editingFigureRef = useRef<HTMLElement | null>(null);
+    const wasPreviewRef = useRef(false);
 
     const [title, setTitle] = useState('');
     const [subtitle, setSubtitle] = useState('');
     const [content, setContent] = useState('');
     const [category, setCategory] = useState('');
+    const [categoryOpen, setCategoryOpen] = useState(false);
+    const [detailsOpen, setDetailsOpen] = useState(false);
+
     const [regions, setRegions] = useState<GeoRegion[]>([]);
     const [audience, setAudience] = useState<string[]>([]);
     const [angle, setAngle] = useState('');
@@ -807,8 +1115,21 @@ function SkrivPageContent() {
     const [position, setPosition] = useState('');
     const [orgLevel, setOrgLevel] = useState('');
     const [coAuthors, setCoAuthors] = useState<string[]>([]);
-    const [editorMode, setEditorMode] = useState<'visual' | 'raw'>('visual');
+    const [aiDisclosure, setAiDisclosure] = useState<AiDisclosure>(DEFAULT_AI_DISCLOSURE);
+
     const [inlineImageModalOpen, setInlineImageModalOpen] = useState(false);
+    const [editingImageData, setEditingImageData] = useState<InlineImageData | null>(null);
+
+    const [linkBarOpen, setLinkBarOpen] = useState(false);
+    const [linkUrl, setLinkUrl] = useState('');
+    const [linkText, setLinkText] = useState('');
+
+    const [activeFormats, setActiveFormats] = useState<ActiveFormats>({
+        bold: false, italic: false, underline: false,
+        h2: false, h3: false, blockquote: false,
+        ul: false, ol: false,
+    });
+
     const [preview, setPreview] = useState(false);
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState<{ message: string; type: ToastType } | null>(null);
@@ -834,6 +1155,61 @@ function SkrivPageContent() {
         setToast({ message: msg, type });
         setTimeout(() => setToast(null), 4000);
     };
+
+    const saveSelection = () => {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && editorRef.current?.contains(sel.anchorNode)) {
+            savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+        }
+    };
+
+    const restoreSelection = () => {
+        const range = savedRangeRef.current;
+        if (!range || !editorRef.current) return false;
+        editorRef.current.focus();
+        const sel = window.getSelection();
+        if (!sel) return false;
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return true;
+    };
+
+    const refreshActiveFormats = useCallback(() => {
+        if (!editorRef.current) return;
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0 || !editorRef.current.contains(sel.anchorNode)) return;
+        try {
+            let blockTag = '';
+            let node: Node | null = sel.anchorNode;
+            while (node && node !== editorRef.current) {
+                if (node.nodeType === Node.ELEMENT_NODE) {
+                    const tag = (node as HTMLElement).tagName.toLowerCase();
+                    if (tag === 'h2' || tag === 'h3' || tag === 'blockquote') {
+                        blockTag = tag;
+                        break;
+                    }
+                }
+                node = node.parentNode;
+            }
+            setActiveFormats({
+                bold: document.queryCommandState('bold'),
+                italic: document.queryCommandState('italic'),
+                underline: document.queryCommandState('underline'),
+                h2: blockTag === 'h2',
+                h3: blockTag === 'h3',
+                blockquote: blockTag === 'blockquote',
+                ul: document.queryCommandState('insertUnorderedList'),
+                ol: document.queryCommandState('insertOrderedList'),
+            });
+        } catch {
+            // ignore unsupported queryCommandState errors
+        }
+    }, []);
+
+    useEffect(() => {
+        document.addEventListener('selectionchange', refreshActiveFormats);
+        return () => document.removeEventListener('selectionchange', refreshActiveFormats);
+    }, [refreshActiveFormats]);
 
     // Fetch rebuttal target if ?svar=<slug> is present
     useEffect(() => {
@@ -885,6 +1261,14 @@ function SkrivPageContent() {
             if (typeof saved.orgLevel === 'string') setOrgLevel(saved.orgLevel);
             if (Array.isArray(saved.coAuthors)) setCoAuthors(saved.coAuthors);
             if (typeof saved.allowLicensing === 'boolean') setAllowLicensing(saved.allowLicensing);
+            if (saved.aiDisclosure && typeof saved.aiDisclosure.level === 'string') {
+                setAiDisclosure({
+                    level: saved.aiDisclosure.level,
+                    tool: typeof saved.aiDisclosure.tool === 'string' ? saved.aiDisclosure.tool : undefined,
+                    note: typeof saved.aiDisclosure.note === 'string' ? saved.aiDisclosure.note : undefined,
+                    humanReviewed: Boolean(saved.aiDisclosure.humanReviewed),
+                });
+            }
             if (saved.replyStance === 'motinnlegg' || saved.replyStance === 'tilsvar' || saved.replyStance === 'stotte') {
                 setReplyStance(saved.replyStance);
             }
@@ -894,7 +1278,19 @@ function SkrivPageContent() {
         }
     }, [draftKey]);
 
-    // Debounced auto-save to localStorage (excluding base64 images)
+    // Re-hydrate editor HTML only when returning from preview mode (never during live typing)
+    useEffect(() => {
+        if (preview) {
+            wasPreviewRef.current = true;
+            return;
+        }
+        if (wasPreviewRef.current && editorRef.current && !submitted) {
+            editorRef.current.innerHTML = contentToHtml(content);
+            wasPreviewRef.current = false;
+        }
+    }, [preview, submitted, content]);
+
+    // Debounced auto-save to localStorage
     useEffect(() => {
         if (!draftLoadedRef.current || submitted) return;
         const hasAnything = Boolean(title.trim() || subtitle.trim() || content.trim());
@@ -904,7 +1300,7 @@ function SkrivPageContent() {
                 localStorage.setItem(draftKey, JSON.stringify({
                     title, subtitle, content, category, regions, audience,
                     angle, readingLevel, sources, organization, position,
-                    orgLevel, coAuthors, allowLicensing, replyStance,
+                    orgLevel, coAuthors, allowLicensing, aiDisclosure, replyStance,
                     savedAt: new Date().toISOString(),
                 }));
                 const now = new Date();
@@ -917,7 +1313,7 @@ function SkrivPageContent() {
     }, [
         draftKey, submitted, title, subtitle, content, category, regions, audience,
         angle, readingLevel, sources, organization, position, orgLevel, coAuthors,
-        allowLicensing, replyStance,
+        allowLicensing, aiDisclosure, replyStance,
     ]);
 
     const clearDraft = () => {
@@ -937,22 +1333,15 @@ function SkrivPageContent() {
         setOrgLevel('');
         setCoAuthors([]);
         setAllowLicensing(false);
+        setAiDisclosure(DEFAULT_AI_DISCLOSURE);
         setDraftRestored(false);
         setDraftSavedAt(null);
         showToast('Utkastet er tømt', 'success');
     };
 
-    // Synchronize HTML into visual editor when entering visual mode
-    useEffect(() => {
-        if (editorMode === 'visual' && editorRef.current) {
-            editorRef.current.innerHTML = contentToHtml(content);
-        }
-    }, [editorMode]);
-
-    const handleVisualInput = () => {
+    const syncFromEditor = () => {
         if (!editorRef.current) return;
-        const md = htmlToContent(editorRef.current);
-        setContent(md);
+        setContent(htmlToContent(editorRef.current));
     };
 
     const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -969,48 +1358,100 @@ function SkrivPageContent() {
         }
     };
 
-    const insertFormat = useCallback((before: string, after: string, placeholder: string) => {
-        const ta = textareaRef.current;
-        if (!ta) return;
-        const s = ta.selectionStart, e = ta.selectionEnd;
-        const sel = content.slice(s, e) || placeholder;
-        const next = content.slice(0, s) + before + sel + after + content.slice(e);
-        setContent(next);
-        setTimeout(() => { ta.focus(); ta.setSelectionRange(s + before.length, s + before.length + sel.length); }, 0);
-    }, [content]);
-
-    const applyFormat = (type: 'bold' | 'italic' | 'heading' | 'quote') => {
-        if (editorMode === 'visual') {
-            if (type === 'bold') {
-                document.execCommand('bold', false);
-            } else if (type === 'italic') {
-                document.execCommand('italic', false);
-            } else if (type === 'heading') {
-                document.execCommand('formatBlock', false, '<h2>');
-            } else if (type === 'quote') {
-                document.execCommand('formatBlock', false, '<blockquote>');
+    const applyFormat = (
+        type: 'bold' | 'italic' | 'underline' | 'h2' | 'h3' | 'quote' | 'ul' | 'ol' | 'hr' | 'undo' | 'redo' | 'clear'
+    ) => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        ed.focus();
+        try {
+            if (type === 'bold') document.execCommand('bold', false);
+            else if (type === 'italic') document.execCommand('italic', false);
+            else if (type === 'underline') document.execCommand('underline', false);
+            else if (type === 'h2') document.execCommand('formatBlock', false, activeFormats.h2 ? '<p>' : '<h2>');
+            else if (type === 'h3') document.execCommand('formatBlock', false, activeFormats.h3 ? '<p>' : '<h3>');
+            else if (type === 'quote') document.execCommand('formatBlock', false, activeFormats.blockquote ? '<p>' : '<blockquote>');
+            else if (type === 'ul') document.execCommand('insertUnorderedList', false);
+            else if (type === 'ol') document.execCommand('insertOrderedList', false);
+            else if (type === 'hr') document.execCommand('insertHTML', false, '<hr/><p><br/></p>');
+            else if (type === 'undo') document.execCommand('undo', false);
+            else if (type === 'redo') document.execCommand('redo', false);
+            else if (type === 'clear') {
+                document.execCommand('removeFormat', false);
+                document.execCommand('formatBlock', false, '<p>');
             }
-            if (editorRef.current) {
-                setContent(htmlToContent(editorRef.current));
-            }
-        } else {
-            if (type === 'bold') insertFormat('**', '**', 'fet tekst');
-            else if (type === 'italic') insertFormat('*', '*', 'kursiv');
-            else if (type === 'heading') insertFormat('\n## ', '', 'Overskrift');
-            else if (type === 'quote') insertFormat('\n> ', '', 'Sitat');
+        } catch {
+            // ignore unsupported execCommand actions
         }
+        syncFromEditor();
+        refreshActiveFormats();
     };
 
-    const handleInsertInlineImage = (data: { src: string; align: 'full' | 'left' | 'center' | 'right'; size: 'small' | 'medium' | 'large'; caption?: string; alt?: string }) => {
-        const shortcode = `\n\n:::image:${JSON.stringify(data)}:::\n\n`;
-        if (editorMode === 'visual' && editorRef.current) {
-            const imageHtml = renderInlineImageHtml(data);
+    const openLinkBar = () => {
+        saveSelection();
+        const sel = window.getSelection();
+        const selectedText = sel && editorRef.current?.contains(sel.anchorNode) ? sel.toString().trim() : '';
+        setLinkText(selectedText);
+        setLinkUrl('');
+        setLinkBarOpen(o => !o);
+    };
+
+    const insertLink = () => {
+        const normalized = normalizeUrl(linkUrl);
+        if (!normalized) {
+            showToast('Skriv inn en gyldig lenke (f.eks. https://nrk.no)', 'error');
+            return;
+        }
+        if (!editorRef.current) return;
+        const label = linkText.trim() || normalized.replace(/^https?:\/\//i, '');
+        const restored = restoreSelection();
+        const anchorHtml = `<a href="${escapeAttr(normalized)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+        if (restored) {
+            document.execCommand('insertHTML', false, anchorHtml);
+        } else {
+            editorRef.current.insertAdjacentHTML('beforeend', `<p>${anchorHtml}</p>`);
+        }
+        syncFromEditor();
+        setLinkBarOpen(false);
+        setLinkUrl('');
+        setLinkText('');
+        showToast('Lenke satt inn', 'success');
+    };
+
+    const openNewInlineImageModal = () => {
+        saveSelection();
+        editingFigureRef.current = null;
+        setEditingImageData(null);
+        setInlineImageModalOpen(true);
+    };
+
+    const handleSaveInlineImage = (data: InlineImageData) => {
+        const ed = editorRef.current;
+        if (!ed) return;
+        const imageHtml = renderInlineImageHtml(data);
+
+        if (editingFigureRef.current && ed.contains(editingFigureRef.current)) {
+            const temp = document.createElement('div');
+            temp.innerHTML = imageHtml;
+            const newFigure = temp.firstElementChild;
+            if (newFigure) {
+                editingFigureRef.current.replaceWith(newFigure);
+            }
+            editingFigureRef.current = null;
+            setEditingImageData(null);
+            syncFromEditor();
+            showToast('Bildet er oppdatert', 'success');
+            return;
+        }
+
+        const htmlWithSpacer = `${imageHtml}<p><br/></p>`;
+        if (restoreSelection()) {
             const sel = window.getSelection();
-            if (sel && sel.rangeCount > 0 && editorRef.current.contains(sel.anchorNode)) {
+            if (sel && sel.rangeCount > 0 && ed.contains(sel.anchorNode)) {
                 const range = sel.getRangeAt(0);
                 range.deleteContents();
                 const tempDiv = document.createElement('div');
-                tempDiv.innerHTML = imageHtml;
+                tempDiv.innerHTML = htmlWithSpacer;
                 const frag = document.createDocumentFragment();
                 let node: ChildNode | null;
                 while ((node = tempDiv.firstChild)) {
@@ -1018,39 +1459,68 @@ function SkrivPageContent() {
                 }
                 range.insertNode(frag);
             } else {
-                editorRef.current.innerHTML += imageHtml;
+                ed.insertAdjacentHTML('beforeend', htmlWithSpacer);
             }
-            setContent(htmlToContent(editorRef.current));
         } else {
-            const ta = textareaRef.current;
-            if (ta) {
-                const s = ta.selectionStart, e = ta.selectionEnd;
-                const next = content.slice(0, s) + shortcode + content.slice(e);
-                setContent(next);
-            } else {
-                setContent(prev => prev + shortcode);
-            }
+            ed.insertAdjacentHTML('beforeend', htmlWithSpacer);
         }
+        syncFromEditor();
         showToast('Bilde satt inn i teksten', 'success');
     };
 
-    const toolbar = [
-        { icon: Bold, label: 'Fet', action: () => applyFormat('bold') },
-        { icon: Italic, label: 'Kursiv', action: () => applyFormat('italic') },
-        { icon: Heading2, label: 'Overskrift', action: () => applyFormat('heading') },
-        { icon: Quote, label: 'Sitat', action: () => applyFormat('quote') },
-    ];
+    const handleEditorClick = (e: React.MouseEvent<HTMLDivElement>) => {
+        const target = e.target as HTMLElement;
+        const actionBtn = target.closest('[data-image-action]') as HTMLElement | null;
+        if (!actionBtn) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+        const figure = actionBtn.closest('figure[data-image-encoded], figure[data-image]') as HTMLElement | null;
+        if (!figure) return;
+
+        const action = actionBtn.getAttribute('data-image-action');
+        if (action === 'delete') {
+            figure.remove();
+            syncFromEditor();
+            showToast('Bilde fjernet', 'success');
+        } else if (action === 'edit') {
+            const data = parseFigureData(figure);
+            if (!data) return;
+            editingFigureRef.current = figure;
+            setEditingImageData(data);
+            setInlineImageModalOpen(true);
+        }
+    };
+
+    const handleEditorPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        const plain = e.clipboardData.getData('text/plain');
+        if (!plain) return;
+        document.execCommand('insertText', false, plain);
+        syncFromEditor();
+    };
+
+    const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            openLinkBar();
+        }
+    };
 
     const handleSubmit = async () => {
         if (!title.trim()) { showToast('Legg til en tittel', 'error'); return; }
-        if (content.length < 50) { showToast('Artikkelen er for kort (min. 50 tegn)', 'error'); return; }
+        const textLength = content.replace(/:::image:\{[\s\S]*?\}:::/g, '').trim().length;
+        if (textLength < 50) { showToast('Artikkelen er for kort (min. 50 tegn)', 'error'); return; }
         if (imagePreview && !imageAgreed) {
             setShowImageRightsError(true);
             showToast('Du må bekrefte bruksrett til bildet', 'error');
             return;
         }
-        if (!category) { showToast('Velg en kategori', 'error'); return; }
-
+        if (!category) {
+            setCategoryOpen(true);
+            showToast('Velg en kategori', 'error');
+            return;
+        }
         setShowModal(true);
     };
 
@@ -1077,6 +1547,7 @@ function SkrivPageContent() {
                     orgLevel: orgLevel || undefined,
                     coAuthors: coAuthors.length ? coAuthors : undefined,
                     allowLicensing: allowLicensing,
+                    aiDisclosure: aiDisclosure,
                     replyTo: replyTarget
                         ? {
                               postId: replyTarget.postId,
@@ -1116,13 +1587,52 @@ function SkrivPageContent() {
         }
     };
 
-    const wordCount = content.trim().split(/\s+/).filter(Boolean).length;
+    const wordCount = countArticleWords(content);
+    const readingMinutes = estimateReadingMinutes(wordCount);
+    const charCount = content.replace(/:::image:\{[\s\S]*?\}:::/g, '').trim().length;
+    const selectedCategoryLabel = CATEGORIES.find(c => c.id === category)?.label;
+    const coverCredit = formatPhotoCredit(photographer);
+    const activeAiMeta = getAiDisclosureMeta(aiDisclosure.level);
+
+    const detailCount =
+        (aiDisclosure.level !== 'none' ? 1 : 0) +
+        (regions.length > 0 ? 1 : 0) +
+        (audience.length > 0 ? 1 : 0) +
+        (angle ? 1 : 0) +
+        (readingLevel ? 1 : 0) +
+        (organization.trim() ? 1 : 0) +
+        (coAuthors.length > 0 ? 1 : 0) +
+        (sources.length > 0 ? 1 : 0);
+
+    const toolbarGroups = [
+        [
+            { icon: Bold, label: 'Fet (Ctrl+B)', active: activeFormats.bold, action: () => applyFormat('bold') },
+            { icon: Italic, label: 'Kursiv (Ctrl+I)', active: activeFormats.italic, action: () => applyFormat('italic') },
+            { icon: Underline, label: 'Understreket (Ctrl+U)', active: activeFormats.underline, action: () => applyFormat('underline') },
+        ],
+        [
+            { icon: Heading2, label: 'Overskrift', active: activeFormats.h2, action: () => applyFormat('h2') },
+            { icon: Heading3, label: 'Underoverskrift', active: activeFormats.h3, action: () => applyFormat('h3') },
+            { icon: Quote, label: 'Sitat', active: activeFormats.blockquote, action: () => applyFormat('quote') },
+        ],
+        [
+            { icon: List, label: 'Punktliste', active: activeFormats.ul, action: () => applyFormat('ul') },
+            { icon: ListOrdered, label: 'Nummerert liste', active: activeFormats.ol, action: () => applyFormat('ol') },
+            { icon: Minus, label: 'Skillelinje', active: false, action: () => applyFormat('hr') },
+        ],
+    ];
 
     return (
         <div className="min-h-screen bg-sand">
-            {/* ── Sticky top bar ── */}
-            <div className="sticky top-[68px] z-40 border-b border-sand-dark/40 px-4 sm:px-8 py-3"
-                style={{ background: 'rgba(248,245,240,0.92)', backdropFilter: 'blur(16px)' }}>
+            {/* Sticky top bar extending cleanly behind the floating navbar */}
+            <div
+                className="sticky top-0 z-40 border-b border-sand-dark/40 px-4 sm:px-8 pt-[68px] pb-3"
+                style={{
+                    backgroundColor: 'color-mix(in srgb, var(--bg-sand) 92%, transparent)',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                }}
+            >
                 <div className="max-w-3xl mx-auto flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3 min-w-0">
                         <button onClick={() => router.back()}
@@ -1136,12 +1646,24 @@ function SkrivPageContent() {
                         )}
                     </div>
                     <div className="flex items-center gap-2">
-                        <button onClick={() => setPreview(!preview)}
-                            className={`flex items-center gap-1.5 text-sm px-4 py-2 rounded-xl border transition-all ${preview ? 'bg-sand-dark/40 border-sand-dark/60 text-ink' : 'border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
-                            <Eye className="w-3.5 h-3.5" /> {preview ? 'Skriv' : 'Forhåndsvis'}
+                        <button
+                            type="button"
+                            onClick={() => setPreview(!preview)}
+                            className={`flex items-center gap-1.5 text-sm px-4 py-2 rounded-xl border transition-all ${
+                                preview
+                                    ? 'bg-sand-dark/40 border-sand-dark/60 text-ink font-medium'
+                                    : 'border-sand-dark/40 text-ink-400 hover:text-ink bg-white/60'
+                            }`}
+                        >
+                            {preview ? <PenLine className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            <span>{preview ? 'Skriv' : 'Forhåndsvis'}</span>
                         </button>
-                        <button onClick={handleSubmit} disabled={loading}
-                            className="btn-universal flex items-center gap-1.5 text-sm px-5 py-2 rounded-xl font-semibold active:scale-95 disabled:opacity-60">
+                        <button
+                            type="button"
+                            onClick={handleSubmit}
+                            disabled={loading}
+                            className="btn-universal flex items-center gap-1.5 text-sm px-5 py-2 rounded-xl font-semibold active:scale-95 disabled:opacity-60"
+                        >
                             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <PenLine className="w-3.5 h-3.5" />}
                             Publiser
                         </button>
@@ -1210,14 +1732,19 @@ function SkrivPageContent() {
                                 </div>
                             </div>
                         )}
-                        {/* Image upload */}
+
+                        {/* Cover image upload */}
                         <div className="space-y-4">
                             {imagePreview ? (
                                 <div className="space-y-4">
                                     <div className="relative w-full h-52 rounded-2xl overflow-hidden group">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img src={imagePreview} alt="" className="w-full h-full object-cover" />
-                                        <button onClick={() => { setImagePreview(null); if (fileRef.current) fileRef.current.value = ''; }}
-                                            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/80 backdrop-blur flex items-center justify-center text-ink hover:bg-white transition-colors opacity-0 group-hover:opacity-100">
+                                        <button
+                                            type="button"
+                                            onClick={() => { setImagePreview(null); if (fileRef.current) fileRef.current.value = ''; }}
+                                            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/85 backdrop-blur flex items-center justify-center text-ink hover:bg-white transition-colors opacity-0 group-hover:opacity-100"
+                                        >
                                             <X className="w-4 h-4" />
                                         </button>
                                     </div>
@@ -1231,7 +1758,7 @@ function SkrivPageContent() {
                                         <div>
                                             <label className="block text-xs font-semibold text-ink-300 uppercase tracking-wider mb-2">Fotograf</label>
                                             <input type="text" value={photographer} onChange={e => setPhotographer(e.target.value)}
-                                                placeholder="Hvem tok bildet?" className="input-nordic w-full text-sm" />
+                                                placeholder="Hvem tok bildet? (vises som Foto: ...)" className="input-nordic w-full text-sm" />
                                         </div>
                                     </div>
 
@@ -1248,11 +1775,11 @@ function SkrivPageContent() {
                                     </div>
                                 </div>
                             ) : (
-                                <button onClick={() => fileRef.current?.click()}
+                                <button type="button" onClick={() => fileRef.current?.click()}
                                     className="w-full h-32 rounded-2xl border-2 border-dashed border-sand-dark/60 flex flex-col items-center justify-center gap-2 text-ink-300 hover:text-ink-400 hover:border-fjord/40 transition-all group">
                                     <ImagePlus className="w-7 h-7 group-hover:scale-110 transition-transform" />
                                     <span className="text-sm font-medium">Legg til forsidebilde</span>
-                                    <span className="text-xs">JPG, PNG — maks 5 MB</span>
+                                    <span className="text-xs">JPG, PNG (maks 5 MB)</span>
                                 </button>
                             )}
                             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
@@ -1266,138 +1793,346 @@ function SkrivPageContent() {
 
                         {/* Subtitle */}
                         <textarea value={subtitle} onChange={e => setSubtitle(e.target.value)}
-                            placeholder="Ingress — kort oppsummering (valgfritt)"
+                            placeholder="Ingress: kort oppsummering (valgfritt)"
                             rows={2} maxLength={200}
                             className="w-full text-base sm:text-lg text-ink-400 placeholder-ink-200 bg-transparent border-none outline-none resize-none leading-snug" />
 
-                        {/* ── Category pills ── */}
-                        <div>
-                            <p className="text-xs font-semibold text-ink-300 uppercase tracking-wider mb-2">Kategori</p>
-                            <div className="flex flex-wrap gap-2">
-                                {CATEGORIES.map(cat => (
-                                    <button key={cat.id} onClick={() => setCategory(cat.id === category ? '' : cat.id)}
-                                        className={`px-4 py-2 rounded-full text-sm font-medium transition-all border ${category === cat.id
-                                            ? 'btn-universal border-transparent shadow-sm'
-                                            : 'border-sand-dark/60 text-ink-400 hover:text-ink hover:border-fjord/40 bg-white'}`}>
-                                        {cat.label}
-                                    </button>
-                                ))}
+                        {/* Compact controls row: Expandable Kategori + Collapsible Artikkeldetaljer */}
+                        <div className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setCategoryOpen(o => !o)}
+                                    aria-expanded={categoryOpen}
+                                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-sm font-semibold transition-all shadow-2xs ${
+                                        category
+                                            ? 'bg-white border-fjord/50 text-ink'
+                                            : 'bg-white border-sand-dark/50 text-ink-400 hover:text-ink hover:border-fjord/40'
+                                    }`}
+                                >
+                                    <Tag className="w-4 h-4 text-fjord shrink-0" />
+                                    <span>{selectedCategoryLabel || 'Velg kategori'}</span>
+                                    {!category && (
+                                        <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-sand text-ink-300">
+                                            Påkrevd
+                                        </span>
+                                    )}
+                                    <ChevronDown className={`w-4 h-4 text-ink-300 transition-transform ${categoryOpen ? 'rotate-180' : ''}`} />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setDetailsOpen(o => !o)}
+                                    aria-expanded={detailsOpen}
+                                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-sm font-semibold transition-all shadow-2xs ${
+                                        detailsOpen || detailCount > 0
+                                            ? 'bg-white border-fjord/40 text-ink'
+                                            : 'bg-white border-sand-dark/50 text-ink-400 hover:text-ink hover:border-fjord/40'
+                                    }`}
+                                >
+                                    <SlidersHorizontal className="w-4 h-4 text-fjord shrink-0" />
+                                    <span>Artikkeldetaljer</span>
+                                    {detailCount > 0 && (
+                                        <span className="bg-fjord text-white text-[11px] rounded-full px-1.5 py-0.5 leading-none font-bold">
+                                            {detailCount}
+                                        </span>
+                                    )}
+                                    <ChevronDown className={`w-4 h-4 text-ink-300 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} />
+                                </button>
+
+                                {aiDisclosure.level !== 'none' && (
+                                    <AiDisclosureBadge disclosure={aiDisclosure} compact />
+                                )}
                             </div>
+
+                            {/* Expandable Kategori panel */}
+                            <AnimatePresence initial={false}>
+                                {categoryOpen && (
+                                    <motion.div
+                                        initial={{ opacity: 0, y: -6 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -6 }}
+                                        transition={{ duration: 0.14 }}
+                                        className="rounded-2xl border border-sand-dark/40 bg-white p-3.5 shadow-card"
+                                    >
+                                        <p className="text-[11px] font-bold uppercase tracking-wider text-ink-300 mb-2.5 px-1">
+                                            Velg kategori for innlegget
+                                        </p>
+                                        <div className="flex flex-wrap gap-2">
+                                            {CATEGORIES.map(cat => (
+                                                <button
+                                                    key={cat.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCategory(cat.id);
+                                                        setCategoryOpen(false);
+                                                    }}
+                                                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all border ${
+                                                        category === cat.id
+                                                            ? 'btn-universal border-transparent shadow-sm'
+                                                            : 'border-sand-dark/60 text-ink-400 hover:text-ink hover:border-fjord/40 bg-sand/30'
+                                                    }`}
+                                                >
+                                                    {cat.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            {/* Collapsible Artikkeldetaljer panel (no overflow-hidden so dropdown popovers are never clipped) */}
+                            <AnimatePresence initial={false}>
+                                {detailsOpen && (
+                                    <motion.div
+                                        initial={{ opacity: 0, y: -6 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -6 }}
+                                        transition={{ duration: 0.14 }}
+                                        className="border border-sand-dark/35 rounded-2xl bg-white/80 p-3.5 shadow-card space-y-2.5"
+                                    >
+                                        <p className="text-[11px] font-bold uppercase tracking-wider text-ink-300 px-1">
+                                            Valgfrie detaljer og AI-merking
+                                        </p>
+                                        <div className="flex flex-wrap gap-2">
+                                            <AiDisclosureDropdown disclosure={aiDisclosure} setDisclosure={setAiDisclosure} />
+                                            <MapDropdown regions={regions} setRegions={setRegions} />
+                                            <AudienceDropdown audience={audience} setAudience={setAudience} />
+                                            <AngleDropdown angle={angle} setAngle={setAngle} />
+                                            <ReadingLevelDropdown level={readingLevel} setLevel={setReadingLevel} />
+                                            <OrganizationDropdown
+                                                organization={organization} setOrganization={setOrganization}
+                                                position={position} setPosition={setPosition}
+                                                orgLevel={orgLevel} setOrgLevel={setOrgLevel}
+                                            />
+                                            <CoAuthorsDropdown coAuthors={coAuthors} setCoAuthors={setCoAuthors} />
+                                            <SourcesDropdown sources={sources} setSources={setSources} />
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
                         </div>
 
-                        {/* ── Metadata dropdowns toolbar ── */}
-                        <div className="border border-sand-dark/30 rounded-2xl bg-white/60 p-3">
-                            <p className="text-xs font-semibold text-ink-300 uppercase tracking-wider mb-2.5 px-1">Artikkeldetaljer</p>
-                            <div className="flex flex-wrap gap-2">
-                                <MapDropdown regions={regions} setRegions={setRegions} />
-                                <AudienceDropdown audience={audience} setAudience={setAudience} />
-                                <AngleDropdown angle={angle} setAngle={setAngle} />
-                                <ReadingLevelDropdown level={readingLevel} setLevel={setReadingLevel} />
-                                <OrganizationDropdown
-                                    organization={organization} setOrganization={setOrganization}
-                                    position={position} setPosition={setPosition}
-                                    orgLevel={orgLevel} setOrgLevel={setOrgLevel}
+                        {/* Separate word count and estimated reading time section */}
+                        <section
+                            aria-label="Tekststatistikk"
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white/75 border border-sand-dark/30 text-xs sm:text-sm text-ink-400"
+                        >
+                            <div className="flex flex-wrap items-center gap-4">
+                                <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                                    <FileText className="w-4 h-4 text-fjord shrink-0" />
+                                    <span>{wordCount} ord</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <Clock className="w-4 h-4 text-ink-300 shrink-0" />
+                                    <span>
+                                        Estimert lesetid: {wordCount === 0 ? 'Under 1 min' : `ca. ${readingMinutes} min`}
+                                    </span>
+                                </span>
+                            </div>
+                            <span className="text-xs text-ink-300">
+                                {charCount} tegn{charCount < 50 ? ' (min. 50 tegn)' : ''}
+                            </span>
+                        </section>
+
+                        {/* Elevated formatted writing studio card */}
+                        <div className="bg-white rounded-3xl border border-sand-dark/35 shadow-card">
+                            {/* Formatting toolbar */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-3 border-b border-sand-dark/25">
+                                <div className="flex flex-wrap items-center gap-1">
+                                    {toolbarGroups.map((group, groupIdx) => (
+                                        <div key={groupIdx} className="flex items-center gap-0.5">
+                                            {groupIdx > 0 && <span className="w-px h-5 bg-sand-dark/40 mx-1.5" aria-hidden="true" />}
+                                            {group.map(({ icon: Icon, label, active, action }) => (
+                                                <button
+                                                    key={label}
+                                                    type="button"
+                                                    onMouseDown={e => e.preventDefault()}
+                                                    onClick={action}
+                                                    title={label}
+                                                    aria-label={label}
+                                                    className={`p-2 rounded-lg border transition-all ${
+                                                        active
+                                                            ? 'bg-fjord/15 border-fjord/40 text-ink'
+                                                            : 'text-ink-400 hover:text-ink hover:bg-sand/60 border-transparent'
+                                                    }`}
+                                                >
+                                                    <Icon className="w-4 h-4" />
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ))}
+
+                                    <span className="w-px h-5 bg-sand-dark/40 mx-1.5" aria-hidden="true" />
+
+                                    <button
+                                        type="button"
+                                        onMouseDown={e => e.preventDefault()}
+                                        onClick={openLinkBar}
+                                        title="Sett inn lenke (Ctrl+K)"
+                                        aria-label="Sett inn lenke"
+                                        className={`p-2 rounded-lg border transition-all ${
+                                            linkBarOpen
+                                                ? 'bg-fjord/15 border-fjord/40 text-ink'
+                                                : 'text-ink-400 hover:text-ink hover:bg-sand/60 border-transparent'
+                                        }`}
+                                    >
+                                        <Link2 className="w-4 h-4" />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onMouseDown={e => e.preventDefault()}
+                                        onClick={openNewInlineImageModal}
+                                        title="Sett inn bilde i artikkelen"
+                                        className="flex items-center gap-1.5 px-2.5 py-1.5 ml-1 rounded-lg text-xs font-semibold text-fjord hover:text-fjord-dark hover:bg-sand/60 border border-sand-dark/40 transition-all"
+                                    >
+                                        <ImageIcon className="w-4 h-4 text-fjord" />
+                                        <span className="hidden sm:inline">Bilde</span>
+                                    </button>
+                                </div>
+
+                                <div className="flex items-center gap-0.5 ml-auto">
+                                    <button
+                                        type="button"
+                                        onMouseDown={e => e.preventDefault()}
+                                        onClick={() => applyFormat('undo')}
+                                        title="Angre (Ctrl+Z)"
+                                        aria-label="Angre"
+                                        className="p-2 rounded-lg text-ink-400 hover:text-ink hover:bg-sand/60 transition-all"
+                                    >
+                                        <Undo2 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onMouseDown={e => e.preventDefault()}
+                                        onClick={() => applyFormat('redo')}
+                                        title="Gjør om (Ctrl+Y)"
+                                        aria-label="Gjør om"
+                                        className="p-2 rounded-lg text-ink-400 hover:text-ink hover:bg-sand/60 transition-all"
+                                    >
+                                        <Redo2 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onMouseDown={e => e.preventDefault()}
+                                        onClick={() => applyFormat('clear')}
+                                        title="Fjern formatering"
+                                        aria-label="Fjern formatering"
+                                        className="p-2 rounded-lg text-ink-400 hover:text-ink hover:bg-sand/60 transition-all"
+                                    >
+                                        <RemoveFormatting className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Inline link insertion bar */}
+                            <AnimatePresence initial={false}>
+                                {linkBarOpen && (
+                                    <motion.div
+                                        initial={{ opacity: 0, height: 0 }}
+                                        animate={{ opacity: 1, height: 'auto' }}
+                                        exit={{ opacity: 0, height: 0 }}
+                                        className="overflow-hidden border-b border-sand-dark/25 bg-sand/35"
+                                    >
+                                        <div className="p-3 sm:px-5 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                                            <input
+                                                type="url"
+                                                value={linkUrl}
+                                                onChange={e => setLinkUrl(e.target.value)}
+                                                onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), insertLink())}
+                                                placeholder="https://eksempel.no"
+                                                className="flex-1 text-xs px-3 py-2 rounded-xl bg-white border border-sand-dark/50 text-ink outline-none focus:border-fjord"
+                                                autoFocus
+                                            />
+                                            <input
+                                                type="text"
+                                                value={linkText}
+                                                onChange={e => setLinkText(e.target.value)}
+                                                onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), insertLink())}
+                                                placeholder="Lenketekst (valgfritt)"
+                                                className="flex-1 text-xs px-3 py-2 rounded-xl bg-white border border-sand-dark/50 text-ink outline-none focus:border-fjord"
+                                            />
+                                            <div className="flex gap-1.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={insertLink}
+                                                    className="btn-universal px-3.5 py-2 rounded-xl text-xs font-semibold"
+                                                >
+                                                    Sett inn
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLinkBarOpen(false)}
+                                                    className="px-3 py-2 rounded-xl border border-sand-dark/50 bg-white text-xs text-ink-400 hover:text-ink"
+                                                >
+                                                    Avbryt
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            {/* Formatted visual writing canvas */}
+                            <div className="px-5 sm:px-8 py-6">
+                                <div
+                                    ref={editorRef}
+                                    contentEditable
+                                    suppressContentEditableWarning
+                                    onInput={syncFromEditor}
+                                    onClick={handleEditorClick}
+                                    onPaste={handleEditorPaste}
+                                    onKeyDown={handleEditorKeyDown}
+                                    onKeyUp={refreshActiveFormats}
+                                    onMouseUp={refreshActiveFormats}
+                                    data-placeholder="Begynn å skrive her… Del din mening, din analyse eller din historie. Marker tekst for å formatere, eller sett inn lenker, lister og bilder med fotografkreditering."
+                                    className="writer-canvas w-full bg-transparent border-none outline-none font-sans"
                                 />
-                                <CoAuthorsDropdown coAuthors={coAuthors} setCoAuthors={setCoAuthors} />
-                                <SourcesDropdown sources={sources} setSources={setSources} />
-                                <ReadingTimeBadge wordCount={wordCount} />
                             </div>
                         </div>
-
-                        <div className="border-t border-sand-dark/40" />
-
-                        {/* Formatting toolbar */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-                            <div className="flex items-center gap-1">
-                                {toolbar.map(({ icon: Icon, label, action }) => (
-                                    <button key={label} type="button" onClick={action} title={label}
-                                        className="p-2 rounded-lg text-ink-400 hover:text-ink hover:bg-white border border-transparent hover:border-sand-dark/40 transition-all">
-                                        <Icon className="w-4 h-4" />
-                                    </button>
-                                ))}
-                                <button
-                                    type="button"
-                                    onClick={() => setInlineImageModalOpen(true)}
-                                    title="Sett inn bilde i artikkelen"
-                                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-fjord hover:text-fjord-dark hover:bg-white border border-sand-dark/40 transition-all shadow-2xs"
-                                >
-                                    <ImageIcon className="w-4 h-4 text-fjord" />
-                                    <span className="hidden sm:inline">Bilde i artikkel</span>
-                                </button>
-                            </div>
-
-                            {/* Formatert / Råtekst toggle */}
-                            <div className="flex items-center bg-sand-dark/20 p-0.5 rounded-xl text-xs font-medium">
-                                <button
-                                    type="button"
-                                    onClick={() => setEditorMode('visual')}
-                                    className={`px-3 py-1 rounded-lg transition-all ${editorMode === 'visual' ? 'bg-white text-ink shadow-xs font-bold' : 'text-ink-400 hover:text-ink'}`}
-                                >
-                                    Formatert (visuell)
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setEditorMode('raw')}
-                                    className={`px-3 py-1 rounded-lg transition-all ${editorMode === 'raw' ? 'bg-white text-ink shadow-xs font-bold' : 'text-ink-400 hover:text-ink'}`}
-                                >
-                                    Råtekst (Markdown)
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Content */}
-                        {editorMode === 'visual' ? (
-                            <div
-                                ref={editorRef}
-                                contentEditable
-                                suppressContentEditableWarning
-                                onInput={handleVisualInput}
-                                data-placeholder="Begynn å skrive her… Del din mening, din analyse eller din historie. Bruk verktøylinjen for å sette inn overskrift, fet skrift, kursiv eller bilder rett i teksten."
-                                className="writer-canvas w-full placeholder-ink-200 bg-transparent border-none outline-none font-sans"
-                            />
-                        ) : (
-                            <textarea
-                                ref={textareaRef}
-                                value={content}
-                                onChange={e => setContent(e.target.value)}
-                                placeholder="Begynn å skrive her… Del din mening, din analyse eller din historie."
-                                rows={22}
-                                className="w-full text-ink-500 text-[1.08rem] leading-[1.85] placeholder-ink-200 bg-transparent border-none outline-none resize-none font-sans"
-                            />
-                        )}
                     </div>
                 ) : (
                     <div className="bg-white rounded-3xl border border-sand-dark/40 p-5 sm:p-8 md:p-12">
                         {imagePreview && (
-                            <div className="relative w-full h-52 rounded-2xl overflow-hidden mb-8">
-                                <img src={imagePreview} alt="" className="w-full h-full object-cover" />
-                            </div>
-                        )}
-                        {category && (
-                            <div className="flex items-center gap-2 mb-4">
-                                <span
-                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold select-none bg-white/80 text-ink border border-white/80 shadow-[0_2px_10px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md"
-                                    style={{
-                                        WebkitBackdropFilter: 'blur(16px) saturate(180%)',
-                                        backdropFilter: 'blur(16px) saturate(180%)',
-                                    }}
-                                >
-                                    <span className="leading-none">{CATEGORIES.find(c => c.id === category)?.label}</span>
-                                </span>
-                                {organization && (
-                                    <span className="text-xs font-bold text-fjord italic">
-                                        · {position && `${position}, `}{organization}
-                                    </span>
+                            <figure className="mb-8">
+                                <div className="relative w-full h-52 sm:h-64 rounded-2xl overflow-hidden">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={imagePreview} alt={imageCaption || title} className="w-full h-full object-cover" />
+                                </div>
+                                {(imageCaption || coverCredit) && (
+                                    <figcaption className="text-xs text-ink-400 mt-2.5 text-center italic px-2 leading-relaxed">
+                                        {imageCaption && <span>{imageCaption}</span>}
+                                        {imageCaption && coverCredit && <span className="mx-1.5 not-italic opacity-50">·</span>}
+                                        {coverCredit && <span className="not-italic font-medium text-ink-300">{coverCredit}</span>}
+                                    </figcaption>
                                 )}
-                            </div>
+                            </figure>
                         )}
-                        {angle && <span className="ml-2 text-xs bg-sand px-3 py-1 rounded-full text-ink-400">{angle}</span>}
+                        <div className="flex flex-wrap items-center gap-2 mb-4">
+                            {category && (
+                                <span
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold select-none bg-white/80 text-ink border border-sand-dark/30 shadow-2xs"
+                                >
+                                    <span className="leading-none">{selectedCategoryLabel}</span>
+                                </span>
+                            )}
+                            {angle && <span className="text-xs bg-sand px-3 py-1 rounded-full text-ink-400">{angle}</span>}
+                            <AiDisclosureBadge disclosure={aiDisclosure} />
+                            {organization && (
+                                <span className="text-xs font-bold text-fjord italic">
+                                    · {position && `${position}, `}{organization}
+                                </span>
+                            )}
+                        </div>
                         <h1 className="font-display text-3xl sm:text-4xl font-bold text-ink leading-tight mb-3 mt-2">
                             {title || 'Din tittel vil vises her…'}
                         </h1>
                         {subtitle && <p className="text-lg text-ink-400 mb-3">{subtitle}</p>}
-                        <p className="text-xs text-ink-400 font-semibold mb-6 flex items-center gap-1.5">
+                        <p className="text-xs text-ink-400 font-semibold mb-6 flex items-center gap-2">
                             <span>✍️ {formatAuthors(user?.name || 'Deg', coAuthors)}</span>
+                            <span className="text-sand-dark">·</span>
+                            <span className="font-normal text-ink-300">{wordCount} ord · ca. {readingMinutes || 1} min lesing</span>
                         </p>
                         {regions.length > 0 && (
                             <div className="flex flex-wrap gap-1.5 mb-6">
@@ -1406,7 +2141,10 @@ function SkrivPageContent() {
                                 ))}
                             </div>
                         )}
-                        <div className="mt-6">{renderBody(content || 'Innholdet ditt vil vises her…')}</div>
+                        <AiDisclosureNotice disclosure={aiDisclosure} />
+                        <div className="mt-6 reading-body">
+                            <ArticleBody content={content || 'Innholdet ditt vil vises her…'} />
+                        </div>
                         {sources.length > 0 && (
                             <div className="mt-8 pt-6 border-t border-sand-dark/30">
                                 <p className="text-sm font-semibold text-ink mb-2">🔗 Kilder</p>
@@ -1433,20 +2171,29 @@ function SkrivPageContent() {
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden border border-sand-dark/30"
+                            className="relative w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border"
+                            style={{ backgroundColor: 'var(--popover-bg)', borderColor: 'var(--card-border)' }}
                         >
                             <div className="p-8 sm:p-10 text-center">
                                 <div className="w-16 h-16 bg-fjord/10 rounded-full flex items-center justify-center mx-auto mb-6">
                                     <PenLine className="w-8 h-8 text-fjord" />
                                 </div>
-                                <h3 className="font-display text-2xl font-bold text-ink mb-4">Er du sikker på at du vil sende inn til redaksjonen?</h3>
+                                <h3 className="font-display text-2xl font-bold text-ink mb-4">
+                                    Er du sikker på at du vil sende inn til redaksjonen?
+                                </h3>
 
                                 <div className="text-left bg-sand/50 p-5 rounded-2xl border border-sand-dark/40 mb-8 space-y-4">
                                     <p className="text-xs text-ink-400 flex gap-2">
                                         <Check className="w-3 h-3 text-green-600 shrink-0 mt-0.5" />
                                         <span>Du bekrefter at du publiserer under ditt eget navn, og ikke et falskt navn eller imiterer andre.</span>
                                     </p>
-                                    <label className="flex gap-4 cursor-pointer group pb-4 border-b border-sand-dark/20 mb-4">
+
+                                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/80 border border-sand-dark/30 text-xs">
+                                        <span className="text-ink-400 font-medium">AI-merking (EU AI Act art. 50):</span>
+                                        <span className="font-bold text-ink">{activeAiMeta?.label || 'Ingen AI brukt'}</span>
+                                    </div>
+
+                                    <label className="flex gap-4 cursor-pointer group pb-4 border-b border-sand-dark/20">
                                         <input
                                             type="checkbox"
                                             checked={allowLicensing}
@@ -1473,19 +2220,23 @@ function SkrivPageContent() {
                                             {agreed && <Check className="w-4 h-4 text-white font-bold" />}
                                         </div>
                                         <div className="text-sm text-ink-400 leading-relaxed select-none">
-                                            Jeg godkjenner at dette er mitt eget arbeid, og samtykker til at redaksjonen mottar artikkelen. Jeg er innforstått med at vi går gjennom alle artikler for ulovlig innhold, hatefulle ytringer eller personangrep.
+                                            {aiDisclosure.level !== 'none'
+                                                ? 'Jeg bekrefter at AI-bruken er oppgitt ærlig, og at jeg står ansvarlig for innholdet. Jeg er innforstått med at redaksjonen går gjennom alle artikler for ulovlig innhold, hatefulle ytringer eller personangrep.'
+                                                : 'Jeg godkjenner at dette er mitt eget arbeid, og samtykker til at redaksjonen mottar artikkelen. Jeg er innforstått med at vi går gjennom alle artikler for ulovlig innhold, hatefulle ytringer eller personangrep.'}
                                         </div>
                                     </label>
                                 </div>
 
                                 <div className="flex flex-col sm:flex-row gap-3">
                                     <button
+                                        type="button"
                                         onClick={() => setShowModal(false)}
                                         className="flex-1 px-6 py-3.5 rounded-2xl bg-white border border-sand-dark/60 text-ink font-semibold hover:bg-sand transition-all"
                                     >
                                         Avbryt
                                     </button>
                                     <button
+                                        type="button"
                                         onClick={handleFinalSubmit}
                                         disabled={!agreed}
                                         className="btn-universal flex-1 px-6 py-3.5 rounded-2xl font-bold disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1501,8 +2252,13 @@ function SkrivPageContent() {
 
             <InlineImageModal
                 open={inlineImageModalOpen}
-                onClose={() => setInlineImageModalOpen(false)}
-                onInsert={handleInsertInlineImage}
+                initialData={editingImageData}
+                onClose={() => {
+                    setInlineImageModalOpen(false);
+                    setEditingImageData(null);
+                    editingFigureRef.current = null;
+                }}
+                onSave={handleSaveInlineImage}
             />
         </div>
     );
@@ -1549,4 +2305,3 @@ function SuccessScreen() {
         </motion.div>
     );
 }
-

@@ -118,7 +118,7 @@ export function VerifierClient() {
                             Bli en <span className="text-fjord">debattvert</span>
                         </h1>
                         <p className="text-lg sm:text-xl text-ink-400 font-medium mb-8 max-w-2xl leading-relaxed">
-                            En verifiserer — eller <strong>debattvert</strong> — sørger for at rommet holdes rent for hets og spam, samtidig som vi åpner døren for Norges mest engasjerte og modige meninger.
+                            En verifiserer, eller <strong>debattvert</strong>, sørger for at rommet holdes rent for hets og spam, samtidig som vi åpner døren for Norges mest engasjerte og modige meninger.
                         </p>
 
                         {/* Concept Callout: Hvorfor debattvert? */}
@@ -132,7 +132,7 @@ export function VerifierClient() {
                                         Hvorfor kaller vi det debattvert i stedet for verifiserer?
                                     </h2>
                                     <p>
-                                        Ordet «verifiserer» kan høres teknisk eller byråkratisk ut — som en robot eller en ID-sjekk.
+                                        Ordet «verifiserer» kan høres teknisk eller byråkratisk ut, som en robot eller en ID-sjekk.
                                         Som <strong>debattvert</strong> er du i stedet en vennlig vert for debattrommet: Du skal ikke sensurere eller rette grammatikk, men raskt ønske teksten velkommen og bekrefte at den overholder våre tre enkle kjøreregler før den går direkte ut til leserne.
                                     </p>
                                 </div>
@@ -160,7 +160,7 @@ export function VerifierClient() {
                                     </div>
                                     <h3 className="font-bold text-red-950 text-base mb-2">Ingen direkte reklame</h3>
                                     <p className="text-xs sm:text-sm text-red-900/80 leading-relaxed">
-                                        Innlegget skal være en mening eller refleksjon — ikke en salgspitch, SEO-lenking eller ren produktomtale.
+                                        Innlegget skal være en mening eller refleksjon, ikke en salgspitch, SEO-lenking eller ren produktomtale.
                                     </p>
                                 </div>
 
@@ -211,7 +211,7 @@ export function VerifierClient() {
                                 <div className="flex items-start gap-3 bg-white/80 p-3.5 rounded-xl border border-sand-dark/20">
                                     <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0 mt-0.5" />
                                     <p className="text-ink-500">
-                                        <strong className="text-ink">Ingen politisk sensur:</strong> Ytre er uavhengig. Venstre, høyre, radikalt eller tradisjonelt — alle unge stemmer har like stor rett til å bli hørt.
+                                        <strong className="text-ink">Ingen politisk sensur:</strong> Ytre er uavhengig. Venstre, høyre, radikalt eller tradisjonelt: alle unge stemmer har like stor rett til å bli hørt.
                                     </p>
                                 </div>
 
@@ -495,7 +495,7 @@ export function VerifierClient() {
                                         Meld din interesse
                                     </h2>
                                     <p className="text-xs sm:text-sm text-ink-400">
-                                        Det kreves ingen forkunnskaper — bare et ønske om å holde debatten åpen og hetsfri.
+                                        Det kreves ingen forkunnskaper, bare et ønske om å holde debatten åpen og hetsfri.
                                     </p>
                                 </div>
 

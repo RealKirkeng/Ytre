@@ -10,6 +10,8 @@ import {
     CATEGORY_ICON,
 } from '@/lib/constants';
 import { stripMarkdown } from '@/lib/text-utils';
+import type { AiDisclosure } from '@/lib/constants';
+import { AiDisclosureBadge } from '@/components/AiDisclosureBanner';
 
 export { CATEGORY_LABEL, CATEGORY_SLUG, CATEGORY_ICON };
 
@@ -48,6 +50,7 @@ export interface Post {
     coAuthors?: string[];
     authorName?: string;
     allowLicensing?: boolean;
+    aiDisclosure?: AiDisclosure;
 }
 
 function getStancePrefix(stance?: 'motinnlegg' | 'tilsvar' | 'stotte'): string {
@@ -189,8 +192,9 @@ export function FeaturedCard({ post, index }: { post: Post; index: number }) {
                     </div>
                 )}
                 <div className="p-5 sm:p-7">
-                    <div className="flex items-center gap-2 mb-3 sm:mb-4">
+                    <div className="flex flex-wrap items-center gap-2 mb-3 sm:mb-4">
                         <CategoryBadge category={post.category} />
+                        <AiDisclosureBadge disclosure={post.aiDisclosure} compact />
                         {post.view_count > 100 && (
                             <span className="flex items-center gap-1 text-xs text-amber font-medium">
                                 <TrendingUp className="w-3 h-3" /> Trending
@@ -292,8 +296,11 @@ export function StandardCard({ post, index }: { post: Post; index: number }) {
                 )}
                 <div className="p-4 sm:p-5">
                     <div className="flex items-center justify-between gap-2 mb-3">
-                        <CategoryBadge category={post.category} />
-                        <span className="text-[10px] text-ink-300 font-medium">⏱️ {minutes} min</span>
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <CategoryBadge category={post.category} />
+                            <AiDisclosureBadge disclosure={post.aiDisclosure} compact />
+                        </div>
+                        <span className="text-[10px] text-ink-300 font-medium shrink-0">⏱️ {minutes} min</span>
                     </div>
                     {post.replyTo && (
                         <p className="flex items-center gap-1 text-[11px] text-ink-400 mb-1.5 truncate">

@@ -63,11 +63,14 @@ export default function LicensingPage() {
                             <p className="text-base sm:text-lg opacity-90 mb-8 sm:mb-10 max-w-lg mx-auto leading-relaxed">
                                 Vi er i en tidlig fase og ønsker kontakt med redaktører og journalister som ser verdien i å løfte frem unge stemmer.
                             </p>
-                            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                                <a href="mailto:kontakt@ytre.no" className="flex items-center justify-center gap-2 px-8 py-4 bg-white text-fjord rounded-2xl font-bold hover:scale-105 transition-transform shadow-xl">
+                            <div className="flex flex-col sm:flex-row flex-wrap gap-3 justify-center">
+                                <Link href="/redaksjon" className="flex items-center justify-center gap-2 px-8 py-4 bg-white text-fjord rounded-2xl font-bold hover:scale-105 transition-transform shadow-xl">
+                                    <BookOpen className="w-5 h-5" /> Åpne Redaksjonsportalen
+                                </Link>
+                                <a href="mailto:kontakt@ytre.no" className="flex items-center justify-center gap-2 px-7 py-4 bg-white/10 border border-white/25 text-white rounded-2xl font-bold hover:bg-white/20 transition-all backdrop-blur-md">
                                     <Users className="w-5 h-5" /> Send oss en e-post
                                 </a>
-                                <Link href="/kontakt" className="flex items-center justify-center gap-2 px-8 py-4 bg-white/10 border border-white/20 text-white rounded-2xl font-bold hover:bg-white/20 transition-all backdrop-blur-md">
+                                <Link href="/kontakt" className="flex items-center justify-center gap-2 px-7 py-4 bg-white/10 border border-white/25 text-white rounded-2xl font-bold hover:bg-white/20 transition-all backdrop-blur-md">
                                     Kontakt-skjema
                                 </Link>
                             </div>

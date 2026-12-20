@@ -20,10 +20,12 @@ import {
     createNotification,
     flushNotificationsToKV,
 } from '@/lib/notifications-store.server';
+import type { AiDisclosure, AiDisclosureLevel } from '@/lib/constants';
 
 const VALID_STATUSES = ['published', 'pending', 'rejected', 'draft', 'unlisted'] as const;
 const AUTHOR_ALLOWED_STATUSES = ['unlisted', 'draft', 'pending'] as const;
 const VALID_STANCES: ReplyStance[] = ['motinnlegg', 'tilsvar', 'stotte'];
+const VALID_AI_LEVELS: AiDisclosureLevel[] = ['none', 'proofread', 'assisted', 'generated'];
 
 export const runtime = 'nodejs';
 
@@ -45,6 +47,21 @@ function sanitizeReplyTo(raw: any): PostReplyTarget | undefined {
     if (!postId || !slug || !title) return undefined;
     const stance: ReplyStance = VALID_STANCES.includes(raw.stance) ? raw.stance : 'tilsvar';
     return { postId, slug, title, authorName, stance };
+}
+
+function sanitizeAiDisclosure(raw: any): AiDisclosure | undefined {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const level: AiDisclosureLevel | undefined = VALID_AI_LEVELS.includes(raw.level) ? raw.level : undefined;
+    if (!level) return undefined;
+    if (level === 'none') return { level: 'none' };
+    const tool = typeof raw.tool === 'string' ? raw.tool.trim().slice(0, 80) : '';
+    const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 200) : '';
+    return {
+        level,
+        ...(tool ? { tool } : {}),
+        ...(note ? { note } : {}),
+        humanReviewed: Boolean(raw.humanReviewed),
+    };
 }
 
 // GET — list posts (published) or author's own posts
@@ -92,7 +109,7 @@ export async function POST(req: NextRequest) {
         const {
             title, subtitle, content, category, image_url, regions, audience, angle,
             readingLevel, sources, imageCaption, photographer, organization, position,
-            orgLevel, coAuthors, allowLicensing, replyTo,
+            orgLevel, coAuthors, allowLicensing, replyTo, aiDisclosure,
         } = body;
         if (!title?.trim()) return NextResponse.json({ error: 'Tittel er påkrevd.' }, { status: 400 });
         if (!content?.trim()) return NextResponse.json({ error: 'Innhold er påkrevd.' }, { status: 400 });
@@ -114,6 +131,7 @@ export async function POST(req: NextRequest) {
         }
 
         const cleanReplyTo = sanitizeReplyTo(replyTo);
+        const cleanAiDisclosure = sanitizeAiDisclosure(aiDisclosure);
 
         const post = createPost({
             slug: generateSlug(title),
@@ -135,6 +153,7 @@ export async function POST(req: NextRequest) {
             coAuthors: Array.isArray(coAuthors) && coAuthors.length > 0 ? coAuthors : undefined,
             allowLicensing: Boolean(allowLicensing),
             replyTo: cleanReplyTo,
+            aiDisclosure: cleanAiDisclosure,
             status: 'pending',     // ← awaiting admin approval
             authorId: user.id,
             authorName: user.name,
@@ -201,7 +220,7 @@ export async function PATCH(req: NextRequest) {
     const user = token ? await verifyToken(token) : null;
     if (!user) return NextResponse.json({ error: 'Ikke logget inn.' }, { status: 401 });
 
-    const { id, title, content, category, subtitle, image_url, regions, status, organization, position, orgLevel, coAuthors, allowLicensing } = await req.json();
+    const { id, title, content, category, subtitle, image_url, regions, status, organization, position, orgLevel, coAuthors, allowLicensing, aiDisclosure } = await req.json();
     if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
     try {
@@ -231,6 +250,7 @@ export async function PATCH(req: NextRequest) {
         if (orgLevel !== undefined) updates.orgLevel = orgLevel;
         if (coAuthors !== undefined) updates.coAuthors = coAuthors;
         if (allowLicensing !== undefined) updates.allowLicensing = allowLicensing;
+        if (aiDisclosure !== undefined) updates.aiDisclosure = sanitizeAiDisclosure(aiDisclosure);
 
         if (status !== undefined) {
             if (!VALID_STATUSES.includes(status)) {

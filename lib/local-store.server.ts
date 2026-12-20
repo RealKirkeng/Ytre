@@ -14,6 +14,7 @@ import {
     remoteKVUpsertPostRow,
     remoteKVDeletePostRow,
 } from './remote-kv.server';
+import type { AiDisclosure } from './constants';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 export type GeoLevel = 'global' | 'national' | 'fylke' | 'kommune';
@@ -63,6 +64,7 @@ export interface LocalPost {
     coAuthors?: string[];
     allowLicensing?: boolean;
     replyTo?: PostReplyTarget;
+    aiDisclosure?: AiDisclosure;
     reactions?: Record<string, string[]>; // { reactionType: [userId1, userId2] }
 }
 

@@ -12,11 +12,23 @@ import {
     XCircle,
     Archive,
     CheckCheck,
+    Newspaper,
 } from 'lucide-react';
 
 interface NotificationItem {
     id: string;
-    type: 'post_published' | 'post_rejected' | 'post_unlisted' | 'comment' | 'comment_reply' | 'rebuttal' | 'reaction';
+    type:
+        | 'post_published'
+        | 'post_rejected'
+        | 'post_unlisted'
+        | 'comment'
+        | 'comment_reply'
+        | 'rebuttal'
+        | 'reaction'
+        | 'licensing_request'
+        | 'licensing_approved'
+        | 'licensing_rejected'
+        | 'licensing_used';
     title: string;
     message: string;
     href: string;
@@ -36,14 +48,25 @@ function timeAgo(iso: string) {
 function renderIcon(type: NotificationItem['type']) {
     const cls = 'w-4 h-4 text-ink-400 shrink-0';
     switch (type) {
-        case 'post_published': return <CheckCircle2 className={cls} />;
-        case 'post_rejected': return <XCircle className={cls} />;
-        case 'post_unlisted': return <Archive className={cls} />;
-        case 'rebuttal': return <CornerDownRight className={cls} />;
-        case 'reaction': return <Heart className={cls} />;
+        case 'post_published':
+        case 'licensing_approved':
+            return <CheckCircle2 className={cls} />;
+        case 'post_rejected':
+        case 'licensing_rejected':
+            return <XCircle className={cls} />;
+        case 'post_unlisted':
+            return <Archive className={cls} />;
+        case 'rebuttal':
+            return <CornerDownRight className={cls} />;
+        case 'reaction':
+            return <Heart className={cls} />;
+        case 'licensing_request':
+        case 'licensing_used':
+            return <Newspaper className={cls} />;
         case 'comment':
         case 'comment_reply':
-        default: return <MessageCircle className={cls} />;
+        default:
+            return <MessageCircle className={cls} />;
     }
 }
 

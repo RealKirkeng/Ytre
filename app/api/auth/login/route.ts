@@ -16,7 +16,13 @@ export async function POST(request: NextRequest) {
 
         const token = await signToken(user);
         
-        const res = NextResponse.json({ id: user.id, name: user.name, email: user.email, isAdmin: user.isAdmin });
+        const res = NextResponse.json({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            isAdmin: user.isAdmin,
+            isEditorial: Boolean(user.isEditorial),
+        });
         res.cookies.set('auth-token', token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',

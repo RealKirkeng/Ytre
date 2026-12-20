@@ -1,7 +1,7 @@
 import { getPostBySlug, getEnrichedPostBySlug, getRepliesForPost, syncStoreFromKV } from '@/lib/local-store.server';
 import { getSession } from '@/lib/local-auth.server';
 import { getMockPostBySlug } from '@/lib/mock-posts';
-import { stripMarkdown } from '@/lib/text-utils';
+import { stripMarkdown, countArticleWords, estimateReadingMinutes } from '@/lib/text-utils';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -15,11 +15,13 @@ import {
     AUDIENCE_LABEL,
     READING_LEVEL_LABEL,
     ORG_LEVEL_LABEL,
+    formatPhotoCredit,
 } from '@/lib/constants';
 import { ViewTracker } from '@/components/ViewTracker';
 import ReactionPanel from '@/components/ReactionPanel';
 import { ReadingProgress } from '@/components/ReadingProgress';
-import { ArticleInlineImage } from '@/components/ArticleInlineImage';
+import { ArticleBody } from '@/components/ArticleBody';
+import { AiDisclosureBadge, AiDisclosureNotice } from '@/components/AiDisclosureBanner';
 import { ReportButton } from '@/components/ReportButton';
 import { ShareButton } from '@/components/ShareButton';
 
@@ -49,13 +51,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const session = await getSession();
     const local = getPostBySlug(slug, Boolean(session?.isAdmin));
     const post = local || getMockPostBySlug(slug);
-    if (!post) return { title: 'Artikkel ikke funnet — Ytre' };
+    if (!post) return { title: 'Artikkel ikke funnet' };
 
     const cleanedDesc = stripMarkdown(post.content || '').slice(0, 155);
     const hasHttpImage = Boolean(post.image_url && /^https?:\/\//i.test(post.image_url));
 
     return {
-        title: `${post.title} — Ytre`,
+        title: post.title,
         description: cleanedDesc,
         openGraph: {
             type: 'article',
@@ -72,30 +74,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
             ...(hasHttpImage ? { images: [post.image_url!] } : {}),
         },
     };
-}
-
-// Render markdown-like paragraphs with bold/italic and inline image support
-function renderBody(content: string) {
-    if (!content) return null;
-    return content.split('\n\n').filter(Boolean).map((para, i) => {
-        if (para.startsWith(':::image:')) {
-            try {
-                const data = JSON.parse(para.slice(9, -3));
-                return <ArticleInlineImage key={i} {...data} />;
-            } catch {
-                return null;
-            }
-        }
-        if (para.startsWith('## ')) return <h2 key={i} className="font-display text-2xl font-bold text-ink mt-10 mb-4">{para.slice(3)}</h2>;
-        if (para.startsWith('### ')) return <h3 key={i} className="font-display text-xl font-semibold text-ink mt-8 mb-3">{para.slice(4)}</h3>;
-        if (para.startsWith('> ')) return <blockquote key={i} className="border-l-4 border-fjord/40 pl-5 italic text-ink-400 my-6">{para.slice(2)}</blockquote>;
-        const parts = para.split(/(\*\*.*?\*\*|\*.*?\*)/g).map((chunk, j) => {
-            if (chunk.startsWith('**') && chunk.endsWith('**')) return <strong key={j} className="font-bold text-ink">{chunk.slice(2, -2)}</strong>;
-            if (chunk.startsWith('*') && chunk.endsWith('*')) return <em key={j} className="italic">{chunk.slice(1, -1)}</em>;
-            return chunk;
-        });
-        return <p key={i} className="text-ink-500 leading-[1.9] mb-6 text-[1.09rem]">{parts}</p>;
-    });
 }
 
 export default async function PostPage({ params }: PageProps) {
@@ -125,14 +103,15 @@ export default async function PostPage({ params }: PageProps) {
     const replies = getRepliesForPost(post.id, post.slug);
     const dateStr = new Date(post.created_at).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' });
     const isBase64 = post.image_url?.startsWith('data:');
-    const wordCount = stripMarkdown(post.content || '').split(/\s+/).filter(Boolean).length;
-    const readingMinutes = Math.max(1, Math.ceil(wordCount / 200));
+    const wordCount = countArticleWords(post.content || '');
+    const readingMinutes = estimateReadingMinutes(wordCount) || 1;
     const authorDisplayName = post.profiles?.username || post.authorName || 'Anonym';
     const authorHref = `/skribent/${encodeURIComponent(post.authorId || authorDisplayName)}`;
     const replyTargetStance = post.replyTo ? getStanceMeta(post.replyTo.stance) : null;
+    const coverCredit = formatPhotoCredit(post.photographer);
 
     return (
-        <div className="min-h-screen px-4 sm:px-6 lg:px-8 py-6 sm:py-10 max-w-[72ch] mx-auto">
+        <div className="min-h-screen px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-12 max-w-[72ch] mx-auto">
             <ReadingProgress />
             <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-ink-300 hover:text-ink transition-colors mb-5 sm:mb-8 group">
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
@@ -144,7 +123,7 @@ export default async function PostPage({ params }: PageProps) {
                     <div className="flex items-start gap-2.5 text-sm">
                         <span className="text-base mt-0.5">⏳</span>
                         <div>
-                            <p className="font-bold">Forhåndsvisning — Avventer godkjenning</p>
+                            <p className="font-bold">Forhåndsvisning (avventer godkjenning)</p>
                             <p className="text-xs opacity-90 mt-0.5">Denne artikkelen er ikke publisert ennå og er kun synlig for deg og redaksjonen.</p>
                         </div>
                     </div>
@@ -229,16 +208,25 @@ export default async function PostPage({ params }: PageProps) {
             )}
 
             <article>
-                {/* Hero image — base64 or URL */}
+                {/* Hero image (base64 or URL) */}
                 {post.image_url && (
-                    <div className="relative w-full h-52 sm:h-72 lg:h-80 rounded-2xl sm:rounded-3xl overflow-hidden mb-6 sm:mb-8 shadow-lg">
-                        {isBase64 ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={post.image_url} alt={post.title} className="w-full h-full object-cover" />
-                        ) : (
-                            <Image src={post.image_url} alt={post.title} fill className="object-cover" priority />
+                    <figure className="mb-6 sm:mb-8">
+                        <div className="relative w-full h-52 sm:h-72 lg:h-80 rounded-2xl sm:rounded-3xl overflow-hidden shadow-lg">
+                            {isBase64 ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={post.image_url} alt={post.imageCaption || post.title} className="w-full h-full object-cover" />
+                            ) : (
+                                <Image src={post.image_url} alt={post.imageCaption || post.title} fill className="object-cover" priority />
+                            )}
+                        </div>
+                        {(post.imageCaption || coverCredit) && (
+                            <figcaption className="text-xs text-ink-400 mt-2.5 text-center italic px-2 leading-relaxed">
+                                {post.imageCaption && <span>{post.imageCaption}</span>}
+                                {post.imageCaption && coverCredit && <span className="mx-1.5 not-italic opacity-50">·</span>}
+                                {coverCredit && <span className="not-italic font-medium text-ink-300">{coverCredit}</span>}
+                            </figcaption>
                         )}
-                    </div>
+                    </figure>
                 )}
 
                 <header className="mb-6 sm:mb-10">
@@ -316,6 +304,8 @@ export default async function PostPage({ params }: PageProps) {
                                 <span>✓ Lisensierbar</span>
                             </span>
                         )}
+
+                        <AiDisclosureBadge disclosure={post.aiDisclosure} />
                     </div>
 
                     <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-bold text-ink leading-tight mb-3 sm:mb-4 tracking-tight break-words hyphens-auto">
@@ -364,9 +354,11 @@ export default async function PostPage({ params }: PageProps) {
                     </div>
                 </header>
 
+                <AiDisclosureNotice disclosure={post.aiDisclosure} />
+
                 {/* Body */}
                 <div className="reading-body">
-                    {renderBody(post.content)}
+                    <ArticleBody content={post.content} />
                 </div>
 
                 <div className="mt-8 sm:mt-12 pt-6 border-t border-sand-dark/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">

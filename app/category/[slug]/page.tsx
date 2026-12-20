@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const { slug } = await params;
     const dbCat = SLUG_TO_DB_CATEGORY[slug];
     const label = CATEGORY_LABEL[dbCat] || slug;
-    return { title: `${label} — Ytre` };
+    return { title: label };
 }
 
 async function getPostsByCategory(dbCategory: string): Promise<Post[]> {

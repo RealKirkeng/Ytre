@@ -48,8 +48,9 @@ export default function LoginPage() {
 
                 {/* Test account hint (dev or explicit flag only) */}
                 {(process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_TEST_HINT === 'true') && (
-                    <div className="bg-fjord/5 border border-fjord/20 rounded-2xl p-3 mb-5 text-xs text-fjord-dark text-center">
-                        🔑 Testkonto: <strong>test@test.no</strong> / passord: <strong>test</strong>
+                    <div className="bg-fjord/5 border border-fjord/20 rounded-2xl p-3 mb-5 text-xs text-fjord-dark text-center space-y-1">
+                        <p>🔑 Admin: <strong>test@test.no</strong> / passord: <strong>test</strong></p>
+                        <p>📰 Redaksjon: <strong>redaksjon@test.no</strong> / passord: <strong>redaksjon</strong></p>
                     </div>
                 )}
 

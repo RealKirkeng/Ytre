@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     metadataBase: new URL('https://ytre.no'),
     title: {
         template: '%s | Ytre',
-        default: 'Ytre — Din stemme, din debatt',
+        default: 'Ytre | Din stemme, din debatt',
     },
     description: 'Norges nye plattform for unge stemmer under 30. Publiser kronikker, delta i samfunnsdebatten og del dine perspektiver trygt og fritt.',
     keywords: ['debatt', 'ytringsfrihet', 'unge meninger', 'Norge', 'kronikk', 'samfunnsdebatt', 'politikk', 'meninger', 'Ytre'],
@@ -27,12 +27,12 @@ export const metadata: Metadata = {
         locale: 'nb_NO',
         url: 'https://ytre.no',
         siteName: 'Ytre',
-        title: 'Ytre — Din stemme, din debatt',
+        title: 'Ytre | Din stemme, din debatt',
         description: 'Norges nye debattplattform for unge stemmer. Les, skriv, engasjer deg.',
     },
     twitter: {
         card: 'summary_large_image',
-        title: 'Ytre — Din stemme, din debatt',
+        title: 'Ytre | Din stemme, din debatt',
         description: 'Bli med i Norges nye debattplattform for unge.',
     },
     robots: {

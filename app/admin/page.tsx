@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminReportsModule, ReportItem } from '@/components/admin/AdminReportsModule';
 import { AdminMessagesModule, ContactMessageItem } from '@/components/admin/AdminMessagesModule';
+import { AiDisclosureBadge } from '@/components/AiDisclosureBanner';
+import type { AiDisclosure } from '@/lib/constants';
 
 const CATEGORY_LABEL: Record<string, string> = {
     school: '📚 Skole', politics: '🗳️ Politikk', mental_health: '🧠 Psykisk helse',
@@ -17,7 +19,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 interface Post {
     id: string; title: string; subtitle?: string; content: string;
     category: string; authorName: string; createdAt: string;
-    view_count: number; status: string;
+    view_count: number; status: string; aiDisclosure?: AiDisclosure;
 }
 
 type Tab = 'pending' | 'published' | 'unlisted' | 'rejected' | 'reports' | 'messages' | 'settings';
@@ -143,7 +145,7 @@ export default function AdminPage() {
     const shown = tab === 'pending' ? pending : tab === 'published' ? published : tab === 'unlisted' ? unlisted : rejected;
 
     return (
-        <div className="min-h-screen bg-sand px-4 sm:px-8 py-10">
+        <div className="min-h-screen bg-sand px-4 sm:px-8 pt-20 sm:pt-24 pb-12">
             <div className="max-w-4xl mx-auto">
                 {/* Header */}
                 <div className="flex items-center justify-between mb-8">
@@ -312,6 +314,7 @@ export default function AdminPage() {
                                                     {contentType === 'articles' && (
                                                         <>
                                                             <span className="text-xs font-medium text-ink-300">{CATEGORY_LABEL[p.category]}</span>
+                                                            <AiDisclosureBadge disclosure={p.aiDisclosure} compact />
                                                             <span className="text-xs text-ink-200">·</span>
                                                         </>
                                                     )}

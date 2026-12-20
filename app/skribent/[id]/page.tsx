@@ -29,9 +29,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const { id } = await params;
     await syncUsersFromKV();
     const profile = getPublicUserProfile(decodeURIComponent(id));
-    if (!profile) return { title: 'Skribent ikke funnet — Ytre' };
+    if (!profile) return { title: 'Skribent ikke funnet' };
     return {
-        title: `${profile.name} — Skribent på Ytre`,
+        title: { absolute: `${profile.name} | Skribent på Ytre` },
         description: profile.bio || `Les alle publiserte innlegg av ${profile.name} på Ytre.`,
     };
 }

@@ -4,16 +4,16 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, UserPlus } from 'lucide-react';
+import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, UserPlus, Newspaper } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { NotificationBell } from '@/components/NotificationBell';
 
 const glass: React.CSSProperties = {
-    background: 'rgba(255,255,255,0.70)',
+    background: 'var(--glass-bg)',
     backdropFilter: 'blur(20px) saturate(180%)',
     WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-    border: '1px solid rgba(255,255,255,0.80)',
-    boxShadow: '0 4px 24px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,0.95)',
+    border: '1px solid var(--glass-border)',
+    boxShadow: '0 4px 24px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,0.45)',
 };
 
 const SearchIcon = ({ className }: { className?: string }) => (
@@ -120,7 +120,7 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
     const handleLogout = async () => { await logout(); window.location.href = '/'; };
 
     const surface: React.CSSProperties = scrolled
-        ? { ...glass, background: 'rgba(248,245,240,0.88)', boxShadow: '0 8px 32px rgba(0,0,0,0.09), inset 0 1px 0 rgba(255,255,255,0.95)' }
+        ? { ...glass, background: 'var(--glass-bg-scrolled)', boxShadow: '0 8px 32px rgba(0,0,0,0.09), inset 0 1px 0 rgba(255,255,255,0.45)' }
         : glass;
 
     const MENU_LINKS = [
@@ -156,8 +156,8 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                     initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                     animate={{ opacity: 1, y: 0, scale: 1 }}
                                     exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                                    className="absolute top-full mt-2 left-0 w-64 rounded-3xl p-2 pointer-events-auto z-[60] border border-sand-dark/30 shadow-2xl"
-                                    style={{ ...glass, background: 'rgba(255,255,255,0.95)' }}
+                                    className="absolute top-full mt-2 left-0 w-64 rounded-3xl p-2 pointer-events-auto z-[60] border shadow-2xl"
+                                    style={{ backgroundColor: 'var(--popover-bg)', borderColor: 'var(--card-border)' }}
                                 >
                                     {MENU_LINKS.map(link => (
                                         <Link
@@ -365,6 +365,17 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                                     <span>Innstillinger</span>
                                                 </Link>
 
+                                                {(user.isEditorial || user.isAdmin) && (
+                                                    <Link
+                                                        href="/redaksjon"
+                                                        onClick={() => setProfileOpen(false)}
+                                                        className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
+                                                    >
+                                                        <Newspaper className="w-4 h-4 text-ink-400 shrink-0" />
+                                                        <span>Redaksjon</span>
+                                                    </Link>
+                                                )}
+
                                                 {user.isAdmin && (
                                                     <Link
                                                         href="/admin"
@@ -414,7 +425,6 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                     </div>
                 </div>
             </div>
-            {pathname !== '/' && <div className="h-[68px]" />}
         </>
     );
 }
