@@ -1,4 +1,4 @@
-import { getEnrichedPosts } from '@/lib/local-store.server';
+import { getEnrichedPosts, syncStoreFromKV } from '@/lib/local-store.server';
 import { MasonryGrid } from '@/components/MasonryGrid';
 import type { Post } from '@/components/ArticleCard';
 import { CATEGORY_LABEL, CATEGORY_ICON, SLUG_TO_DB_CATEGORY } from '@/lib/constants';
@@ -6,6 +6,22 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 
 interface Props { params: Promise<{ slug: string }> }
+
+function toCardPost(post: Post): Post {
+    const raw = post.content || '';
+    const cleaned = raw
+        .replace(/:::image:\{[\s\S]*?\}:::/g, ' ')
+        .replace(/^##+ .*/gm, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const words = cleaned.split(/\s+/).filter(Boolean).length;
+    return {
+        ...post,
+        content: '',
+        excerpt: cleaned.slice(0, 220) + (cleaned.length > 220 ? '…' : ''),
+        readTimeMinutes: Math.max(1, Math.ceil(words / 200)),
+    };
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const { slug } = await params;
@@ -15,9 +31,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 async function getPostsByCategory(dbCategory: string): Promise<Post[]> {
+    await syncStoreFromKV();
     const local = getEnrichedPosts({ category: dbCategory });
     const mock = MOCK_POSTS.filter((p) => p.category === dbCategory);
-    return [...local, ...mock];
+    return [...local, ...mock].map(toCardPost);
 }
 
 export default async function CategoryPage({ params }: Props) {

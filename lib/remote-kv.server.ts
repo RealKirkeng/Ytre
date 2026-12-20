@@ -62,57 +62,113 @@ export function isRemoteKVConfigured(): boolean {
     return Boolean(getSupabaseConfig() || getUpstashConfig());
 }
 
+function mapPostToRow(p: any) {
+    return {
+        id: String(p.id),
+        slug: String(p.slug),
+        title: String(p.title || ''),
+        subtitle: p.subtitle ?? null,
+        content: String(p.content || ''),
+        category: String(p.category || 'society'),
+        image_url: p.image_url ?? null,
+        image_caption: p.imageCaption ?? null,
+        photographer: p.photographer ?? null,
+        status: String(p.status || 'pending'),
+        view_count: Number(p.view_count ?? 0),
+        flag_count: Number(p.flag_count ?? 0),
+        is_featured: Boolean(p.is_featured),
+        author_id: String(p.authorId || 'anon'),
+        author_name: String(p.authorName || 'Anonym'),
+        regions: p.regions ?? null,
+        audience: p.audience ?? null,
+        angle: p.angle ?? null,
+        reading_level: p.readingLevel ?? null,
+        sources: p.sources ?? null,
+        organization: p.organization ?? null,
+        position: p.position ?? null,
+        org_level: p.orgLevel ?? null,
+        co_authors: p.coAuthors ?? null,
+        allow_licensing: Boolean(p.allowLicensing),
+        reactions: p.reactions ?? {},
+        created_at: p.createdAt || new Date().toISOString(),
+        updated_at: p.updatedAt || new Date().toISOString(),
+    };
+}
+
 async function syncStructuredPostsTable(
     sb: { url: string; key: string },
     posts: any[]
-): Promise<void> {
+): Promise<boolean> {
     try {
-        if (posts.length > 0) {
-            const rows = posts.map(p => ({
-                id: String(p.id),
-                slug: String(p.slug),
-                title: String(p.title || ''),
-                subtitle: p.subtitle ?? null,
-                content: String(p.content || ''),
-                category: String(p.category || 'society'),
-                image_url: p.image_url ?? null,
-                image_caption: p.imageCaption ?? null,
-                photographer: p.photographer ?? null,
-                status: String(p.status || 'pending'),
-                view_count: Number(p.view_count ?? 0),
-                flag_count: Number(p.flag_count ?? 0),
-                is_featured: Boolean(p.is_featured),
-                author_id: String(p.authorId || 'anon'),
-                author_name: String(p.authorName || 'Anonym'),
-                regions: p.regions ?? null,
-                audience: p.audience ?? null,
-                angle: p.angle ?? null,
-                reading_level: p.readingLevel ?? null,
-                sources: p.sources ?? null,
-                organization: p.organization ?? null,
-                position: p.position ?? null,
-                org_level: p.orgLevel ?? null,
-                co_authors: p.coAuthors ?? null,
-                allow_licensing: Boolean(p.allowLicensing),
-                reactions: p.reactions ?? {},
-                created_at: p.createdAt || new Date().toISOString(),
-                updated_at: p.updatedAt || new Date().toISOString(),
-            }));
+        if (posts.length === 0) return true;
+        const rows = posts.map(mapPostToRow);
 
-            await fetch(`${sb.url}/rest/v1/posts?on_conflict=id`, {
-                method: 'POST',
-                headers: {
-                    apikey: sb.key,
-                    Authorization: `Bearer ${sb.key}`,
-                    'Content-Type': 'application/json',
-                    Prefer: 'resolution=merge-duplicates,return=minimal',
-                },
-                body: JSON.stringify(rows),
-                cache: 'no-store',
-            });
+        const res = await fetch(`${sb.url}/rest/v1/posts?on_conflict=id`, {
+            method: 'POST',
+            headers: {
+                apikey: sb.key,
+                Authorization: `Bearer ${sb.key}`,
+                'Content-Type': 'application/json',
+                Prefer: 'resolution=merge-duplicates,return=minimal',
+            },
+            body: JSON.stringify(rows),
+            cache: 'no-store',
+        });
+        if (!res.ok) {
+            console.warn(`[remoteKV] Failed to mirror posts to public.posts table: HTTP ${res.status}`);
         }
+        return res.ok;
     } catch (err) {
         console.warn('[remoteKV] Failed to mirror posts to public.posts table:', err);
+        return false;
+    }
+}
+
+export async function remoteKVUpsertPostRow(post: any): Promise<boolean> {
+    const sb = getSupabaseConfig();
+    if (!sb) return true;
+    try {
+        const res = await fetch(`${sb.url}/rest/v1/posts?on_conflict=id`, {
+            method: 'POST',
+            headers: {
+                apikey: sb.key,
+                Authorization: `Bearer ${sb.key}`,
+                'Content-Type': 'application/json',
+                Prefer: 'resolution=merge-duplicates,return=minimal',
+            },
+            body: JSON.stringify([mapPostToRow(post)]),
+            cache: 'no-store',
+        });
+        if (!res.ok) {
+            console.warn(`[remoteKV] Supabase upsert post row "${post?.id}" HTTP ${res.status}`);
+        }
+        return res.ok;
+    } catch (err) {
+        console.warn(`[remoteKV] Supabase error upserting post row "${post?.id}":`, err);
+        return false;
+    }
+}
+
+export async function remoteKVDeletePostRow(id: string): Promise<boolean> {
+    const sb = getSupabaseConfig();
+    if (!sb) return true;
+    try {
+        const res = await fetch(`${sb.url}/rest/v1/posts?id=eq.${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            headers: {
+                apikey: sb.key,
+                Authorization: `Bearer ${sb.key}`,
+                Prefer: 'return=minimal',
+            },
+            cache: 'no-store',
+        });
+        if (!res.ok) {
+            console.warn(`[remoteKV] Supabase delete post row "${id}" HTTP ${res.status}`);
+        }
+        return res.ok;
+    } catch (err) {
+        console.warn(`[remoteKV] Supabase error deleting post row "${id}":`, err);
+        return false;
     }
 }
 
@@ -186,7 +242,11 @@ export async function remoteKVGet<T>(key: string): Promise<T | null> {
     return null;
 }
 
-export async function remoteKVSet<T>(key: string, value: T): Promise<boolean> {
+export async function remoteKVSet<T>(
+    key: string,
+    value: T,
+    opts?: { skipPostsTableSync?: boolean }
+): Promise<boolean> {
     const sb = getSupabaseConfig();
     if (sb) {
         try {
@@ -206,7 +266,7 @@ export async function remoteKVSet<T>(key: string, value: T): Promise<boolean> {
                 cache: 'no-store',
             });
 
-            if (key === 'posts' && Array.isArray(value)) {
+            if (key === 'posts' && !opts?.skipPostsTableSync && Array.isArray(value)) {
                 await syncStructuredPostsTable(sb, value);
             }
 

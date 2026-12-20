@@ -16,7 +16,7 @@ interface Post {
     content: string;
     category: string;
     image_url?: string;
-    status: 'pending' | 'published' | 'rejected' | 'draft';
+    status: 'pending' | 'published' | 'rejected' | 'draft' | 'unlisted';
     createdAt: string;
     updatedAt?: string;
     view_count: number;
@@ -40,6 +40,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 const STATUS_CONFIG = {
     pending: { label: 'Venter godkjenning', icon: Clock, color: 'text-amber-600  bg-amber-50  border-amber-200' },
     published: { label: 'Publisert', icon: Check, color: 'text-green-600  bg-green-50  border-green-200' },
+    unlisted: { label: 'Avpublisert', icon: Clock, color: 'text-slate-600 bg-slate-100 border-slate-200' },
     rejected: { label: 'Avvist', icon: X, color: 'text-red-500    bg-red-50    border-red-200' },
     draft: { label: 'Utkast', icon: PenLine, color: 'text-ink-300    bg-sand      border-sand-dark/40' },
 };
@@ -118,6 +119,23 @@ function ProfilePageContent() {
         setSaving(false);
         if (res.ok) { showToast('Endringer lagret!'); setEditId(null); fetchData(); }
         else showToast('Feil ved lagring.', true);
+    };
+
+    const handleStatusChange = async (id: string, status: 'unlisted' | 'pending') => {
+        setSaving(true);
+        const res = await fetch('/api/posts', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, status }),
+        });
+        setSaving(false);
+        if (res.ok) {
+            showToast(status === 'unlisted' ? 'Innlegget er avpublisert (de-listet).' : 'Innlegget er sendt til godkjenning.');
+            fetchData();
+        } else {
+            const err = await res.json().catch(() => ({}));
+            showToast(err.error || 'Feil ved statusendring.', true);
+        }
     };
 
     const handleDelete = async (id: string) => {
@@ -344,11 +362,43 @@ function ProfilePageContent() {
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center gap-1 shrink-0">
-                                                        <button onClick={() => startEdit(p)} className="p-2 rounded-lg hover:bg-sand transition-colors"><PenLine className="w-4 h-4 text-ink-300" /></button>
-                                                        <button onClick={() => setConfirm(p.id)} className="p-2 rounded-lg hover:bg-red-50 group transition-colors"><X className="w-4 h-4 text-ink-300 group-hover:text-red-500" /></button>
+                                                        {p.status === 'published' && (
+                                                            <button
+                                                                onClick={() => handleStatusChange(p.id, 'unlisted')}
+                                                                disabled={saving}
+                                                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                                                                title="Skjul innlegget fra forsiden"
+                                                            >
+                                                                Avpubliser
+                                                            </button>
+                                                        )}
+                                                        {(p.status === 'unlisted' || p.status === 'draft') && (
+                                                            <button
+                                                                onClick={() => handleStatusChange(p.id, 'pending')}
+                                                                disabled={saving}
+                                                                className="px-2.5 py-1.5 rounded-lg border border-fjord/30 text-fjord hover:bg-fjord/10 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                                                                title="Send til redaksjonell godkjenning"
+                                                            >
+                                                                Send til godkjenning
+                                                            </button>
+                                                        )}
+                                                        <button onClick={() => startEdit(p)} className="p-2 rounded-lg hover:bg-sand transition-colors" title="Rediger"><PenLine className="w-4 h-4 text-ink-300" /></button>
+                                                        <button onClick={() => setConfirm(p.id)} className="p-2 rounded-lg hover:bg-red-50 group transition-colors" title="Slett"><X className="w-4 h-4 text-ink-300 group-hover:text-red-500" /></button>
                                                     </div>
                                                 </div>
                                             )}
+                                            <AnimatePresence>
+                                                {confirm === p.id && (
+                                                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+                                                        className="border-t border-red-100 bg-red-50 px-4 py-3 flex items-center justify-between gap-2">
+                                                        <p className="text-xs sm:text-sm text-red-700 font-medium">Slette dette innlegget permanent?</p>
+                                                        <div className="flex gap-2 shrink-0">
+                                                            <button onClick={() => handleDelete(p.id)} className="px-3 py-1.5 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600">Slett</button>
+                                                            <button onClick={() => setConfirm(null)} className="px-3 py-1.5 rounded-lg border border-red-200 text-red-500 text-xs hover:bg-red-100">Avbryt</button>
+                                                        </div>
+                                                    </motion.div>
+                                                )}
+                                            </AnimatePresence>
                                         </motion.div>
                                     );
                                 })}

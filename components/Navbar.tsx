@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -21,19 +21,29 @@ const SearchIcon = ({ className }: { className?: string }) => (
 
 let cachedSettings: { isVideoFeatureEnabled: boolean } | null = null;
 
-export function Navbar() {
+export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean } = {}) {
     const router = useRouter();
     const pathname = usePathname();
     const { user, loading, logout } = useAuth();
 
     const [scrolled, setScrolled] = useState(false);
+    const scrolledRef = useRef(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const hasTypedSearchRef = useRef(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
-    const [settings, setSettings] = useState<{ isVideoFeatureEnabled: boolean } | null>(cachedSettings);
+    const [settings, setSettings] = useState<{ isVideoFeatureEnabled: boolean } | null>(
+        initialVideoEnabled !== undefined
+            ? { isVideoFeatureEnabled: initialVideoEnabled }
+            : cachedSettings
+    );
 
     useEffect(() => {
+        if (initialVideoEnabled !== undefined) {
+            cachedSettings = { isVideoFeatureEnabled: initialVideoEnabled };
+            return;
+        }
         if (cachedSettings) return;
         fetch('/api/settings')
             .then(r => r.json())
@@ -42,10 +52,17 @@ export function Navbar() {
                 setSettings(data);
             })
             .catch(console.error);
-    }, []);
+    }, [initialVideoEnabled]);
 
     useEffect(() => {
-        const fn = () => setScrolled(window.scrollY > 16);
+        const fn = () => {
+            const next = window.scrollY > 16;
+            if (next !== scrolledRef.current) {
+                scrolledRef.current = next;
+                setScrolled(next);
+            }
+        };
+        fn();
         window.addEventListener('scroll', fn, { passive: true });
         return () => window.removeEventListener('scroll', fn);
     }, []);
@@ -68,17 +85,22 @@ export function Navbar() {
         setProfileOpen(false);
     }, [pathname]);
 
-    // Real-time search with debounce
+    // Real-time search with debounce (only navigates once user has actually typed)
     useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            if (searchQuery.trim()) {
-                router.push(`/?q=${encodeURIComponent(searchQuery.trim())}`);
-            } else if (searchOpen) {
-                // If search is open but empty, show all posts
+        const trimmed = searchQuery.trim();
+        if (trimmed) {
+            hasTypedSearchRef.current = true;
+            const timeoutId = setTimeout(() => {
+                router.push(`/?q=${encodeURIComponent(trimmed)}`);
+            }, 300);
+            return () => clearTimeout(timeoutId);
+        }
+        if (hasTypedSearchRef.current && searchOpen) {
+            const timeoutId = setTimeout(() => {
                 router.push('/');
-            }
-        }, 300);
-        return () => clearTimeout(timeoutId);
+            }, 300);
+            return () => clearTimeout(timeoutId);
+        }
     }, [searchQuery, router, searchOpen]);
 
     const handleSearch = (e: React.FormEvent) => {

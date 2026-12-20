@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { updatePost, getPostBySlug } from '@/lib/local-store.server';
+import { updatePost, getPostBySlug, syncPostsFromKV, flushStoreToKV } from '@/lib/local-store.server';
 import { verifyToken } from '@/lib/local-auth.server';
 
 export const runtime = 'nodejs';
@@ -13,6 +13,7 @@ export async function POST(req: NextRequest) {
         const { slug, type } = await req.json();
         if (!slug || !type) return NextResponse.json({ error: 'Mangler data' }, { status: 400 });
 
+        await syncPostsFromKV(true);
         const post = getPostBySlug(slug);
         if (!post) return NextResponse.json({ error: 'Fant ikke innlegg' }, { status: 404 });
 
@@ -33,6 +34,8 @@ export async function POST(req: NextRequest) {
         const updated = updatePost(post.id, { reactions: newReactions });
 
         if (!updated) return NextResponse.json({ error: 'Kunne ikke oppdatere' }, { status: 500 });
+
+        await flushStoreToKV();
 
         return NextResponse.json({ success: true, reactions: newReactions });
     } catch {

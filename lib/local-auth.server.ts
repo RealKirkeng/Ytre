@@ -71,31 +71,47 @@ function readUsers(): LocalUser[] {
     }
 }
 
-export async function syncUsersFromKV(): Promise<void> {
+const KV_READ_TTL_MS = 5000;
+let lastUsersSyncAt = 0;
+let usersSyncInFlight: Promise<void> | null = null;
+
+export async function syncUsersFromKV(force = false): Promise<void> {
     if (!isRemoteKVConfigured()) return;
-    try {
-        const kvUsers = await remoteKVGet<LocalUser[]>('users');
-        if (kvUsers && Array.isArray(kvUsers) && kvUsers.length > 0) {
-            ensureDataDir();
-            const file = getUsersFile();
-            fs.writeFileSync(file, JSON.stringify(kvUsers, null, 2), 'utf-8');
-            usersCache = kvUsers;
-            usersMtime = fs.statSync(file).mtimeMs;
-        } else if (kvUsers === null || (Array.isArray(kvUsers) && kvUsers.length === 0)) {
-            const local = readUsers();
-            if (local.length > 0) {
-                await remoteKVSet('users', local);
+    if (!force && Date.now() - lastUsersSyncAt < KV_READ_TTL_MS) return;
+    if (usersSyncInFlight) return usersSyncInFlight;
+
+    usersSyncInFlight = (async () => {
+        try {
+            const kvUsers = await remoteKVGet<LocalUser[]>('users');
+            if (kvUsers && Array.isArray(kvUsers) && kvUsers.length > 0) {
+                ensureDataDir();
+                const file = getUsersFile();
+                fs.writeFileSync(file, JSON.stringify(kvUsers, null, 2), 'utf-8');
+                usersCache = kvUsers;
+                usersMtime = fs.statSync(file).mtimeMs;
+                lastUsersSyncAt = Date.now();
+            } else if (kvUsers === null || (Array.isArray(kvUsers) && kvUsers.length === 0)) {
+                const local = readUsers();
+                if (local.length > 0) {
+                    await remoteKVSet('users', local);
+                }
+                lastUsersSyncAt = Date.now();
             }
+        } catch (err) {
+            console.warn('[local-auth] Failed to sync users from KV:', err);
+        } finally {
+            usersSyncInFlight = null;
         }
-    } catch (err) {
-        console.warn('[local-auth] Failed to sync users from KV:', err);
-    }
+    })();
+
+    return usersSyncInFlight;
 }
 
 async function writeUsers(users: LocalUser[]): Promise<void> {
     ensureDataDir();
     const file = getUsersFile();
     usersCache = users;
+    lastUsersSyncAt = Date.now();
     try {
         fs.writeFileSync(file, JSON.stringify(users, null, 2), 'utf-8');
         usersMtime = fs.statSync(file).mtimeMs;
@@ -109,7 +125,7 @@ async function writeUsers(users: LocalUser[]): Promise<void> {
 
 // ── Seed test account ─────────────────────────────────────────────────────────
 export async function seedTestUser(): Promise<void> {
-    await syncUsersFromKV();
+    await syncUsersFromKV(true);
     const users = readUsers();
     if (users.some(u => u.email === 'test@test.no')) return;
     const passwordHash = await bcrypt.hash('test', 10);
@@ -158,7 +174,7 @@ export async function createUser(
 }
 
 export async function updateUser(userId: string, data: Partial<LocalUser>): Promise<LocalUser> {
-    await syncUsersFromKV();
+    await syncUsersFromKV(true);
     const users = readUsers();
     const idx = users.findIndex(u => u.id === userId);
     if (idx === -1) throw new Error('Fant ikke bruker.');

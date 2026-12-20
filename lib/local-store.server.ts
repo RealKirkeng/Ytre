@@ -7,7 +7,13 @@ import fs from 'fs';
 import path from 'path';
 import { getAllUsers, syncUsersFromKV } from './local-auth.server';
 import { getDataDir } from './data-dir.server';
-import { isRemoteKVConfigured, remoteKVGet, remoteKVSet } from './remote-kv.server';
+import {
+    isRemoteKVConfigured,
+    remoteKVGet,
+    remoteKVSet,
+    remoteKVUpsertPostRow,
+    remoteKVDeletePostRow,
+} from './remote-kv.server';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 export type GeoLevel = 'global' | 'national' | 'fylke' | 'kommune';
@@ -28,7 +34,7 @@ export interface LocalPost {
     image_url?: string;
     imageCaption?: string;
     photographer?: string;
-    status: 'published' | 'draft' | 'pending' | 'rejected';
+    status: 'published' | 'draft' | 'pending' | 'rejected' | 'unlisted';
     view_count: number;
     flag_count: number;
     is_featured: boolean;
@@ -141,78 +147,202 @@ function getCachedPosts(): LocalPost[] {
     return postsCache;
 }
 
-const pendingWrites: Promise<any>[] = [];
+const KV_READ_TTL_MS = 5000;
+const lastSyncAt: Record<'posts' | 'comments' | 'settings' | 'videos', number> = {
+    posts: 0,
+    comments: 0,
+    settings: 0,
+    videos: 0,
+};
+const inFlightSync: Partial<Record<'posts' | 'comments' | 'settings' | 'videos', Promise<void>>> = {};
 
-function queueRemoteSave<T>(key: string, data: T): void {
+const pendingWrites: Promise<boolean>[] = [];
+
+function queueRemoteTask(task: Promise<boolean>): void {
     if (!isRemoteKVConfigured()) return;
-    const p = remoteKVSet(key, data).catch(err =>
-        console.warn(`[local-store] Error saving "${key}" to remote:`, err)
+    pendingWrites.push(
+        task.catch(err => {
+            console.warn('[local-store] Error in remote task:', err);
+            return false;
+        })
     );
-    pendingWrites.push(p);
 }
 
-export async function flushStoreToKV(): Promise<void> {
-    if (pendingWrites.length === 0) return;
+function queueRemoteSave<T>(key: string, data: T, opts?: { skipPostsTableSync?: boolean }): void {
+    if (!isRemoteKVConfigured()) return;
+    queueRemoteTask(
+        remoteKVSet(key, data, opts).catch(err => {
+            console.warn(`[local-store] Error saving "${key}" to remote:`, err);
+            return false;
+        })
+    );
+}
+
+export async function flushStoreToKV(): Promise<boolean> {
+    if (!isRemoteKVConfigured()) return true;
+    if (pendingWrites.length === 0) return true;
     const batch = pendingWrites.splice(0, pendingWrites.length);
-    await Promise.allSettled(batch);
+    const results = await Promise.allSettled(batch);
+    return results.every(r => r.status === 'fulfilled' && r.value === true);
 }
 
-export async function syncPostsFromKV(): Promise<void> {
+export async function syncPostsFromKV(force = false): Promise<void> {
     if (!isRemoteKVConfigured()) return;
-    try {
-        const kvPosts = await remoteKVGet<LocalPost[]>('posts');
-        if (kvPosts !== null && Array.isArray(kvPosts)) {
-            const file = getPostsFile();
-            writeJSON(file, kvPosts);
-            postsCache = kvPosts;
-            postsMtime = getFileMtime(file);
-        } else if (kvPosts === null) {
-            // If KV has no 'posts' entry yet, seed it with current local posts
-            const local = getCachedPosts();
-            if (local.length > 0) {
-                await remoteKVSet('posts', local);
+    if (!force && Date.now() - lastSyncAt.posts < KV_READ_TTL_MS) return;
+    if (inFlightSync.posts) return inFlightSync.posts;
+
+    const run = (async () => {
+        try {
+            const kvPosts = await remoteKVGet<LocalPost[]>('posts');
+            if (kvPosts !== null && Array.isArray(kvPosts)) {
+                const file = getPostsFile();
+                writeJSON(file, kvPosts);
+                postsCache = kvPosts;
+                postsMtime = getFileMtime(file);
+                lastSyncAt.posts = Date.now();
+            } else if (kvPosts === null) {
+                // If KV has no 'posts' entry yet, seed it with current local posts
+                const local = getCachedPosts();
+                if (local.length > 0) {
+                    await remoteKVSet('posts', local);
+                }
+                lastSyncAt.posts = Date.now();
             }
+        } catch (err) {
+            console.warn('[local-store] Failed to sync posts from KV:', err);
+        } finally {
+            inFlightSync.posts = undefined;
         }
-    } catch (err) {
-        console.warn('[local-store] Failed to sync posts from KV:', err);
-    }
+    })();
+
+    inFlightSync.posts = run;
+    return run;
 }
 
-export async function syncCommentsFromKV(): Promise<void> {
+export async function syncCommentsFromKV(force = false): Promise<void> {
     if (!isRemoteKVConfigured()) return;
-    try {
-        const kvComments = await remoteKVGet<LocalComment[]>('comments');
-        if (kvComments !== null && Array.isArray(kvComments)) {
-            const file = getCommentsFile();
-            writeJSON(file, kvComments);
-            commentsCache = kvComments;
-            commentsMtime = getFileMtime(file);
-        } else if (kvComments === null) {
-            const local = getCachedComments();
-            if (local.length > 0) {
-                await remoteKVSet('comments', local);
+    if (!force && Date.now() - lastSyncAt.comments < KV_READ_TTL_MS) return;
+    if (inFlightSync.comments) return inFlightSync.comments;
+
+    const run = (async () => {
+        try {
+            const kvComments = await remoteKVGet<LocalComment[]>('comments');
+            if (kvComments !== null && Array.isArray(kvComments)) {
+                const file = getCommentsFile();
+                writeJSON(file, kvComments);
+                commentsCache = kvComments;
+                commentsMtime = getFileMtime(file);
+                lastSyncAt.comments = Date.now();
+            } else if (kvComments === null) {
+                const local = getCachedComments();
+                if (local.length > 0) {
+                    await remoteKVSet('comments', local);
+                }
+                lastSyncAt.comments = Date.now();
             }
+        } catch (err) {
+            console.warn('[local-store] Failed to sync comments from KV:', err);
+        } finally {
+            inFlightSync.comments = undefined;
         }
-    } catch (err) {
-        console.warn('[local-store] Failed to sync comments from KV:', err);
-    }
+    })();
+
+    inFlightSync.comments = run;
+    return run;
 }
 
-export async function syncStoreFromKV(): Promise<void> {
+export async function syncSettingsFromKV(force = false): Promise<void> {
+    if (!isRemoteKVConfigured()) return;
+    if (!force && Date.now() - lastSyncAt.settings < KV_READ_TTL_MS) return;
+    if (inFlightSync.settings) return inFlightSync.settings;
+
+    const run = (async () => {
+        try {
+            const kvSettings = await remoteKVGet<SiteSettings>('settings');
+            if (kvSettings !== null && typeof kvSettings === 'object') {
+                const merged = { ...DEFAULT_SETTINGS, ...kvSettings };
+                const file = getSettingsFile();
+                writeJSON(file, merged);
+                settingsCache = merged;
+                settingsMtime = getFileMtime(file);
+                lastSyncAt.settings = Date.now();
+            } else if (kvSettings === null) {
+                const local = getCachedSettings();
+                await remoteKVSet('settings', local);
+                lastSyncAt.settings = Date.now();
+            }
+        } catch (err) {
+            console.warn('[local-store] Failed to sync settings from KV:', err);
+        } finally {
+            inFlightSync.settings = undefined;
+        }
+    })();
+
+    inFlightSync.settings = run;
+    return run;
+}
+
+export async function syncVideosFromKV(force = false): Promise<void> {
+    if (!isRemoteKVConfigured()) return;
+    if (!force && Date.now() - lastSyncAt.videos < KV_READ_TTL_MS) return;
+    if (inFlightSync.videos) return inFlightSync.videos;
+
+    const run = (async () => {
+        try {
+            const kvVideos = await remoteKVGet<LocalVideo[]>('videos');
+            if (kvVideos !== null && Array.isArray(kvVideos)) {
+                const file = getVideosFile();
+                writeJSON(file, kvVideos);
+                videosCache = kvVideos;
+                videosMtime = getFileMtime(file);
+                lastSyncAt.videos = Date.now();
+            } else if (kvVideos === null) {
+                const local = getCachedVideos();
+                if (local.length > 0) {
+                    await remoteKVSet('videos', local);
+                }
+                lastSyncAt.videos = Date.now();
+            }
+        } catch (err) {
+            console.warn('[local-store] Failed to sync videos from KV:', err);
+        } finally {
+            inFlightSync.videos = undefined;
+        }
+    })();
+
+    inFlightSync.videos = run;
+    return run;
+}
+
+export async function syncStoreFromKV(force = false): Promise<void> {
     if (!isRemoteKVConfigured()) return;
     await Promise.allSettled([
-        syncPostsFromKV(),
-        syncCommentsFromKV(),
-        syncUsersFromKV(),
+        syncPostsFromKV(force),
+        syncCommentsFromKV(force),
+        syncUsersFromKV(force),
+        syncSettingsFromKV(force),
     ]);
 }
 
-function setCachedPosts(posts: LocalPost[]): void {
+function setCachedPosts(
+    posts: LocalPost[],
+    tableOp?: { type: 'upsert'; post: LocalPost } | { type: 'delete'; id: string }
+): void {
     const file = getPostsFile();
     writeJSON(file, posts);
     postsMtime = getFileMtime(file);
     postsCache = posts;
-    queueRemoteSave('posts', posts);
+    lastSyncAt.posts = Date.now();
+    if (tableOp) {
+        queueRemoteSave('posts', posts, { skipPostsTableSync: true });
+        if (tableOp.type === 'upsert') {
+            queueRemoteTask(remoteKVUpsertPostRow(tableOp.post));
+        } else {
+            queueRemoteTask(remoteKVDeletePostRow(tableOp.id));
+        }
+    } else {
+        queueRemoteSave('posts', posts);
+    }
 }
 
 function getCachedComments(): LocalComment[] {
@@ -230,6 +360,7 @@ function setCachedComments(comments: LocalComment[]): void {
     writeJSON(file, comments);
     commentsMtime = getFileMtime(file);
     commentsCache = comments;
+    lastSyncAt.comments = Date.now();
     queueRemoteSave('comments', comments);
 }
 
@@ -248,6 +379,7 @@ function setCachedSettings(settings: SiteSettings): void {
     writeJSON(file, settings);
     settingsMtime = getFileMtime(file);
     settingsCache = settings;
+    lastSyncAt.settings = Date.now();
     queueRemoteSave('settings', settings);
 }
 
@@ -266,6 +398,7 @@ function setCachedVideos(videos: LocalVideo[]): void {
     writeJSON(file, videos);
     videosMtime = getFileMtime(file);
     videosCache = videos;
+    lastSyncAt.videos = Date.now();
     queueRemoteSave('videos', videos);
 }
 
@@ -389,14 +522,17 @@ export function createPost(data: Omit<LocalPost, 'id' | 'view_count' | 'flag_cou
         ...data,
     };
     posts.unshift(post);
-    setCachedPosts(posts);
+    setCachedPosts(posts, { type: 'upsert', post });
     return post;
 }
 
 export function incrementViewCount(id: string): void {
     const posts = getCachedPosts();
     const p = posts.find(x => x.id === id);
-    if (p) { p.view_count++; setCachedPosts(posts); }
+    if (p) {
+        p.view_count++;
+        setCachedPosts(posts, { type: 'upsert', post: p });
+    }
 }
 
 export function getAllPostsAdmin(): LocalPost[] {
@@ -428,7 +564,7 @@ export function updatePost(id: string, updates: Partial<Pick<LocalPost, 'title' 
     const idx = posts.findIndex(p => p.id === id);
     if (idx === -1) return null;
     posts[idx] = { ...posts[idx], ...updates, updatedAt: new Date().toISOString() };
-    setCachedPosts(posts);
+    setCachedPosts(posts, { type: 'upsert', post: posts[idx] });
     return posts[idx];
 }
 
@@ -436,7 +572,7 @@ export function deletePost(id: string): boolean {
     const posts = getCachedPosts();
     const after = posts.filter(p => p.id !== id);
     if (posts.length === after.length) return false;
-    setCachedPosts(after);
+    setCachedPosts(after, { type: 'delete', id });
     return true;
 }
 
@@ -445,7 +581,7 @@ export function incrementPostFlagCount(postIdOrSlug: string): void {
     const p = posts.find(x => x.id === postIdOrSlug || x.slug === postIdOrSlug);
     if (p) {
         p.flag_count = (p.flag_count || 0) + 1;
-        setCachedPosts(posts);
+        setCachedPosts(posts, { type: 'upsert', post: p });
     }
 }
 

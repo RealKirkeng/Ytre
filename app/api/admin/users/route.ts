@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyToken, getAllUsers } from '@/lib/local-auth.server';
+import { verifyToken, getAllUsers, syncUsersFromKV } from '@/lib/local-auth.server';
 
 export const runtime = 'nodejs';
 
@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
     }
 
     try {
+        await syncUsersFromKV(true);
         const users = getAllUsers();
         return NextResponse.json(users);
     } catch {

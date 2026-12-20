@@ -19,7 +19,7 @@ interface Post {
     view_count: number; status: string;
 }
 
-type Tab = 'pending' | 'published' | 'rejected' | 'reports' | 'settings';
+type Tab = 'pending' | 'published' | 'unlisted' | 'rejected' | 'reports' | 'settings';
 
 export default function AdminPage() {
     const { user, loading: authLoading } = useAuth();
@@ -73,7 +73,7 @@ export default function AdminPage() {
         }
     };
 
-    const handleApprove = async (id: string, status: 'published' | 'rejected' | 'pending') => {
+    const handleApprove = async (id: string, status: 'published' | 'rejected' | 'pending' | 'unlisted') => {
         setApproving(`${contentType}-${id}`);
         const endpoint = contentType === 'articles' ? '/api/posts' : '/api/videos';
         const res = await fetch(endpoint, {
@@ -81,8 +81,20 @@ export default function AdminPage() {
             body: JSON.stringify({ id, status }),
         });
         setApproving(null);
-        if (res.ok) { showToast(status === 'published' ? '✅ Godkjent og publisert!' : status === 'rejected' ? '❌ Avvist.' : 'Gjenopprettet til vurdering.'); fetchPosts(); }
-        else showToast('Feil ved oppdatering.');
+        if (res.ok) {
+            const msg =
+                status === 'published'
+                    ? '✅ Godkjent og publisert!'
+                    : status === 'rejected'
+                    ? '❌ Avvist.'
+                    : status === 'unlisted'
+                    ? '📦 Avpublisert (de-listet).'
+                    : 'Flyttet til vurdering.';
+            showToast(msg);
+            fetchPosts();
+        } else {
+            showToast('Feil ved oppdatering.');
+        }
     };
 
     const handleDelete = async (id: string) => {
@@ -120,9 +132,10 @@ export default function AdminPage() {
     const currentItems = contentType === 'articles' ? posts : videos;
     const pending = currentItems.filter(p => p.status === 'pending');
     const published = currentItems.filter(p => p.status === 'published');
+    const unlisted = currentItems.filter(p => p.status === 'unlisted');
     const rejected = currentItems.filter(p => p.status === 'rejected');
     const pendingReports = reports.filter(r => r.status === 'pending');
-    const shown = tab === 'pending' ? pending : tab === 'published' ? published : rejected;
+    const shown = tab === 'pending' ? pending : tab === 'published' ? published : tab === 'unlisted' ? unlisted : rejected;
 
     return (
         <div className="min-h-screen bg-sand px-4 sm:px-8 py-10">
@@ -169,6 +182,13 @@ export default function AdminPage() {
                         <Check className="w-5 h-5" />
                         Publiserte
                         <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'published' ? 'bg-white/25 text-white' : 'bg-sand-dark/60 text-ink-400'}`}>{published.length}</span>
+                    </button>
+                    <button onClick={() => setTab('unlisted')}
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'unlisted' ? 'text-white shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}
+                        style={tab === 'unlisted' ? { background: 'linear-gradient(135deg,#475569,#334155)' } : {}}>
+                        <span className="text-base leading-none">📦</span>
+                        Avpubliserte
+                        <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'unlisted' ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-700'}`}>{unlisted.length}</span>
                     </button>
                     <button onClick={() => setTab('rejected')}
                         className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'rejected' ? 'text-white shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}
@@ -237,8 +257,8 @@ export default function AdminPage() {
                     <AdminReportsModule reports={reports} onRefresh={fetchPosts} showToast={showToast} />
                 ) : shown.length === 0 ? (
                     <div className="text-center py-20 text-ink-300">
-                        <p className="text-4xl mb-3">{tab === 'pending' ? '✅' : tab === 'published' ? '📭' : '🗑️'}</p>
-                        <p className="text-sm">{tab === 'pending' ? 'Ingen innlegg venter på godkjenning.' : tab === 'published' ? 'Ingen publiserte innlegg.' : 'Ingen avviste innlegg.'}</p>
+                        <p className="text-4xl mb-3">{tab === 'pending' ? '✅' : tab === 'published' ? '📭' : tab === 'unlisted' ? '📦' : '🗑️'}</p>
+                        <p className="text-sm">{tab === 'pending' ? 'Ingen innlegg venter på godkjenning.' : tab === 'published' ? 'Ingen publiserte innlegg.' : tab === 'unlisted' ? 'Ingen avpubliserte innlegg.' : 'Ingen avviste innlegg.'}</p>
                     </div>
                 ) : (
                     <div className="space-y-4">
@@ -341,6 +361,44 @@ export default function AdminPage() {
                                                 <button onClick={() => handleApprove(p.id, 'rejected')} disabled={approving === `${contentType}-${p.id}`}
                                                     className="flex-auto flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 text-red-500 text-sm font-semibold hover:bg-red-50 transition-all disabled:opacity-60">
                                                     <X className="w-4 h-4" /> Avvis
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {/* Actions for published */}
+                                        {p.status === 'published' && (
+                                            <div className="flex gap-2 mt-4 pt-4 border-t border-sand-dark/20 flex-wrap">
+                                                {contentType === 'articles' && (
+                                                    <Link href={`/admin/posts/${p.id}`}
+                                                        className="flex-auto flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-sand-dark/50 text-ink-400 hover:text-ink hover:bg-sand/50 text-sm font-semibold transition-all">
+                                                        <Eye className="w-4 h-4" /> Les / Vurder
+                                                    </Link>
+                                                )}
+                                                <button onClick={() => handleApprove(p.id, 'unlisted')} disabled={approving === `${contentType}-${p.id}`}
+                                                    className="flex-auto flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-100 transition-all disabled:opacity-60">
+                                                    {approving === `${contentType}-${p.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>📦</span>}
+                                                    Avpubliser (De-list)
+                                                </button>
+                                                <button onClick={() => handleApprove(p.id, 'pending')} disabled={approving === `${contentType}-${p.id}`}
+                                                    className="flex-auto flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 text-amber-700 text-sm font-semibold hover:bg-amber-50 transition-all disabled:opacity-60">
+                                                    {approving === `${contentType}-${p.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
+                                                    Til vurdering
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {/* Actions for unlisted */}
+                                        {p.status === 'unlisted' && (
+                                            <div className="flex gap-2 mt-4 pt-4 border-t border-sand-dark/20 flex-wrap">
+                                                <button onClick={() => handleApprove(p.id, 'published')} disabled={approving === `${contentType}-${p.id}`}
+                                                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-green-200 text-green-600 text-sm font-semibold hover:bg-green-50 transition-all disabled:opacity-60">
+                                                    {approving === `${contentType}-${p.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                                                    Publiser igjen
+                                                </button>
+                                                <button onClick={() => handleApprove(p.id, 'pending')} disabled={approving === `${contentType}-${p.id}`}
+                                                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-fjord text-white text-sm font-semibold transition-all hover:brightness-110 disabled:opacity-60">
+                                                    {approving === `${contentType}-${p.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
+                                                    Flytt til vurdering
                                                 </button>
                                             </div>
                                         )}

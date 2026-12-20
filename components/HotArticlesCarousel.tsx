@@ -1,12 +1,25 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { Post } from './ArticleCard';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { Eye, MessageSquare } from 'lucide-react';
-import Image from 'next/image';
 
 export function HotArticlesCarousel({ posts }: { posts: Post[] }) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [inView, setInView] = useState(true);
+
+    useEffect(() => {
+        const el = containerRef.current;
+        if (!el || !('IntersectionObserver' in window)) return;
+        const observer = new IntersectionObserver(
+            ([entry]) => setInView(entry.isIntersecting),
+            { threshold: 0 }
+        );
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
     if (!posts || posts.length === 0) return null;
 
     // Take top 8 posts (if more, just limit it to keep the carousel tight)
@@ -16,7 +29,7 @@ export function HotArticlesCarousel({ posts }: { posts: Post[] }) {
     const carouselItems = [...hotPosts, ...hotPosts];
 
     return (
-        <div className="w-full py-6 md:py-8 overflow-hidden relative group/carousel">
+        <div ref={containerRef} className="w-full py-6 md:py-8 overflow-hidden relative group/carousel">
 
 
             <div className="relative z-10 flex items-center gap-3 mb-6 px-6 sm:px-10">
@@ -52,6 +65,11 @@ export function HotArticlesCarousel({ posts }: { posts: Post[] }) {
                     .group:hover .animate-rollercoaster {
                         animation-play-state: paused;
                     }
+                    @media (prefers-reduced-motion: reduce) {
+                        .animate-rollercoaster {
+                            animation: none;
+                        }
+                    }
                     /* Creating the rollercoaster wave effect using nth-child */
                     .roller-item:nth-child(even) {
                         transform: translateY(16px) rotate(1deg);
@@ -67,7 +85,10 @@ export function HotArticlesCarousel({ posts }: { posts: Post[] }) {
                     }
                 `}} />
 
-                <div className="animate-rollercoaster gap-6 px-4 py-6">
+                <div
+                    className="animate-rollercoaster gap-6 px-4 py-6"
+                    style={{ animationPlayState: inView ? 'running' : 'paused' }}
+                >
                     {carouselItems.map((post, index) => (
                         <Link
                             href={`/posts/${post.slug}`}
@@ -84,6 +105,7 @@ export function HotArticlesCarousel({ posts }: { posts: Post[] }) {
                                             alt=""
                                             loading="lazy"
                                             decoding="async"
+                                            fetchPriority="low"
                                             className="absolute inset-0 w-full h-full object-cover opacity-25 group-hover/card:scale-105 group-hover/card:opacity-40 transition-all duration-700"
                                         />
                                         <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-white/80 to-white/40 z-0" />

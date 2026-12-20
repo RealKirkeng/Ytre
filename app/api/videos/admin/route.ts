@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllVideos } from '@/lib/local-store.server';
+import { getAllVideos, syncVideosFromKV } from '@/lib/local-store.server';
 import { verifyToken } from '@/lib/local-auth.server';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
 
         if (!user.isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
+        await syncVideosFromKV(true);
         const allVideos = getAllVideos();
         return NextResponse.json(allVideos);
     } catch (e: any) {

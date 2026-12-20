@@ -137,15 +137,19 @@
   }
 
   html {
-    scroll-behavior: smooth;
     overflow-x: hidden;
     width: 100%;
     max-width: 100vw;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     background-color: var(--bg-primary);
-    background-attachment: fixed;
     color: var(--text-primary);
     @apply font-sans antialiased;
     min-height: 100vh;
@@ -156,12 +160,27 @@
     transition: background-color 0.4s ease, color 0.4s ease;
   }
 
+  @media (min-width: 769px) {
+    body {
+      background-attachment: fixed;
+    }
+  }
+
   /* Apply gradient if theme active */
   .theme-blue body,
   .theme-purple body,
   .theme-rose body,
   .theme-pride body {
-    background: var(--gradient-main) fixed !important;
+    background: var(--gradient-main) !important;
+  }
+
+  @media (min-width: 769px) {
+    .theme-blue body,
+    .theme-purple body,
+    .theme-rose body,
+    .theme-pride body {
+      background-attachment: fixed !important;
+    }
   }
 }
 
@@ -201,6 +220,7 @@
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
   opacity: var(--orb-opacity);
   transition: opacity 0.5s ease;
 }
@@ -211,38 +231,50 @@
   content: '';
   position: absolute;
   border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.55;
+  opacity: 0.7;
+  transform: translate3d(0, 0, 0);
 }
 
 .bg-canvas::before {
-  width: 700px;
-  height: 700px;
-  background: radial-gradient(circle, rgba(91, 137, 168, 0.35) 0%, transparent 70%);
-  top: -200px;
-  left: -150px;
+  width: 780px;
+  height: 780px;
+  background: radial-gradient(circle, rgba(91, 137, 168, 0.30) 0%, rgba(91, 137, 168, 0.12) 38%, transparent 72%);
+  top: -220px;
+  left: -170px;
   animation: float-a 18s ease-in-out infinite;
 }
 
 .bg-canvas::after {
-  width: 600px;
-  height: 600px;
-  background: radial-gradient(circle, rgba(168, 123, 142, 0.28) 0%, transparent 70%);
-  bottom: -150px;
-  right: -100px;
+  width: 680px;
+  height: 680px;
+  background: radial-gradient(circle, rgba(168, 123, 142, 0.24) 0%, rgba(168, 123, 142, 0.10) 40%, transparent 72%);
+  bottom: -170px;
+  right: -120px;
   animation: float-b 22s ease-in-out infinite;
 }
 
 .orb3 {
-  width: 500px;
-  height: 500px;
-  background: radial-gradient(circle, rgba(122, 158, 126, 0.22) 0%, transparent 70%);
+  width: 580px;
+  height: 580px;
+  background: radial-gradient(circle, rgba(122, 158, 126, 0.20) 0%, rgba(122, 158, 126, 0.08) 40%, transparent 72%);
   bottom: 30%;
   left: 40%;
   animation: float-c 26s ease-in-out infinite;
   position: absolute;
   border-radius: 50%;
-  filter: blur(80px);
+}
+
+@media (max-width: 768px), (prefers-reduced-motion: reduce) {
+  .bg-canvas::before,
+  .bg-canvas::after,
+  .bg-canvas .orb3 {
+    animation: none;
+  }
+}
+
+.article-card-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 340px;
 }
 
 .page-content {

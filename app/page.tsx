@@ -28,6 +28,22 @@ const CATEGORIES = [
     { id: 'rights', label: '⚖️ Rettigheter' },
 ];
 
+function toCardPost(post: Post): Post {
+    const raw = post.content || '';
+    const cleaned = raw
+        .replace(/:::image:\{[\s\S]*?\}:::/g, ' ')
+        .replace(/^##+ .*/gm, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const words = cleaned.split(/\s+/).filter(Boolean).length;
+    return {
+        ...post,
+        content: '',
+        excerpt: cleaned.slice(0, 220) + (cleaned.length > 220 ? '…' : ''),
+        readTimeMinutes: Math.max(1, Math.ceil(words / 200)),
+    };
+}
+
 async function getLocalPosts(
     category?: string,
     region?: string,
@@ -85,7 +101,7 @@ async function getLocalPosts(
         combined.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     }
 
-    return combined;
+    return combined.map(toCardPost);
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
@@ -113,6 +129,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     );
 
     const settings = getSettings();
+    const topHotPosts = [...posts].sort((a, b) => b.view_count - a.view_count).slice(0, 8);
 
     return (
         <main className="min-h-screen relative" id="home-root">
@@ -141,7 +158,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     {/* Multi-Module Homepage Carousel */}
                     {!query && !category && (
                         <div className="mb-0 sm:mb-2">
-                            <HomepageModulesCarousel posts={[...posts].sort((a, b) => b.view_count - a.view_count)} />
+                            <HomepageModulesCarousel posts={topHotPosts} />
                         </div>
                     )}
 

@@ -91,8 +91,11 @@ export default function AdminReviewPage() {
         if (admin?.isAdmin) fetchData();
     }, [id, admin]);
 
-    const handleAction = async (status: 'published' | 'rejected') => {
+    const [actionError, setActionError] = useState<string | null>(null);
+
+    const handleAction = async (status: 'published' | 'rejected' | 'pending' | 'unlisted') => {
         setActionLoading(status);
+        setActionError(null);
         try {
             const res = await fetch('/api/posts', {
                 method: 'PATCH',
@@ -100,10 +103,15 @@ export default function AdminReviewPage() {
                 body: JSON.stringify({ id, status }),
             });
             if (res.ok) {
+                router.refresh();
                 router.push('/admin');
+            } else {
+                const errData = await res.json().catch(() => ({}));
+                setActionError(errData.error || 'Kunne ikke oppdatere status.');
             }
         } catch (err) {
             console.error(err);
+            setActionError('Nettverksfeil ved oppdatering.');
         } finally {
             setActionLoading(null);
         }
@@ -196,22 +204,44 @@ export default function AdminReviewPage() {
                 </div>
 
                 <div className="p-6 bg-sand/20 border-t border-sand-dark/20 space-y-3">
-                    <button
-                        onClick={() => handleAction('published')}
-                        disabled={!!actionLoading}
-                        className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-white font-bold text-sm bg-green-500 hover:bg-green-600 transition-all shadow-lg shadow-green-200"
-                    >
-                        {actionLoading === 'published' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-5 h-5" />}
-                        Godkjenn og publiser
-                    </button>
-                    <button
-                        onClick={() => handleAction('rejected')}
-                        disabled={!!actionLoading}
-                        className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl border border-red-200 text-red-500 hover:bg-red-50 text-sm font-bold transition-all"
-                    >
-                        {actionLoading === 'rejected' ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
-                        Avvis artikkel
-                    </button>
+                    {actionError && (
+                        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                            {actionError}
+                        </div>
+                    )}
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-ink-300">
+                        Status: <span className="text-ink">{post.status === 'published' ? 'Publisert' : post.status === 'unlisted' ? 'Avpublisert' : post.status === 'rejected' ? 'Avvist' : 'Venter på godkjenning'}</span>
+                    </div>
+                    {post.status !== 'published' && (
+                        <button
+                            onClick={() => handleAction('published')}
+                            disabled={!!actionLoading}
+                            className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-white font-bold text-sm bg-green-500 hover:bg-green-600 transition-all shadow-lg shadow-green-200"
+                        >
+                            {actionLoading === 'published' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-5 h-5" />}
+                            {post.status === 'unlisted' ? 'Publiser igjen' : 'Godkjenn og publiser'}
+                        </button>
+                    )}
+                    {post.status === 'published' && (
+                        <button
+                            onClick={() => handleAction('unlisted')}
+                            disabled={!!actionLoading}
+                            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-bold transition-all"
+                        >
+                            {actionLoading === 'unlisted' ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>📦</span>}
+                            Avpubliser (De-list)
+                        </button>
+                    )}
+                    {post.status !== 'rejected' && (
+                        <button
+                            onClick={() => handleAction('rejected')}
+                            disabled={!!actionLoading}
+                            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl border border-red-200 text-red-500 hover:bg-red-50 text-sm font-bold transition-all"
+                        >
+                            {actionLoading === 'rejected' ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
+                            Avvis artikkel
+                        </button>
+                    )}
                 </div>
             </aside>
 
@@ -223,10 +253,12 @@ export default function AdminReviewPage() {
                             <ArrowLeft className="w-4 h-4" /> Admin
                         </Link>
                         <div className="flex gap-2">
-                            <button onClick={() => handleAction('published')} className="text-green-500 p-2"><Check className="w-4 h-4" />
-                            </button>
-                            <button onClick={() => handleAction('rejected')} className="text-red-500 p-2"><X className="w-4 h-4" />
-                            </button>
+                            {post.status !== 'published' ? (
+                                <button onClick={() => handleAction('published')} className="text-green-500 p-2" title="Godkjenn og publiser"><Check className="w-4 h-4" /></button>
+                            ) : (
+                                <button onClick={() => handleAction('unlisted')} className="text-slate-600 p-2" title="Avpubliser (De-list)">📦</button>
+                            )}
+                            <button onClick={() => handleAction('rejected')} className="text-red-500 p-2" title="Avvis artikkel"><X className="w-4 h-4" /></button>
                         </div>
                     </div>
 

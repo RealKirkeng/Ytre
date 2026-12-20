@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { verifyToken } from '@/lib/local-auth.server';
 import {
     getAllReports,
@@ -9,7 +10,7 @@ import {
     syncReportsFromKV,
     flushReportsToKV,
 } from '@/lib/reports-store.server';
-import { incrementPostFlagCount, updatePost, syncStoreFromKV, flushStoreToKV } from '@/lib/local-store.server';
+import { getPostById, incrementPostFlagCount, updatePost, syncStoreFromKV, flushStoreToKV } from '@/lib/local-store.server';
 
 export const runtime = 'nodejs';
 
@@ -124,7 +125,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     try {
-        await Promise.allSettled([syncReportsFromKV(), syncStoreFromKV()]);
+        await Promise.allSettled([syncReportsFromKV(), syncStoreFromKV(true)]);
         const body = await req.json();
         const { id, status, adminNote, takeDownPost, postId } = body;
 
@@ -138,7 +139,10 @@ export async function PATCH(req: NextRequest) {
         }
 
         // If takedown action requested, set the post to 'rejected'
+        let takenDownSlug: string | null = null;
         if (takeDownPost && postId) {
+            const target = getPostById(String(postId));
+            takenDownSlug = target?.slug ?? null;
             updatePost(String(postId), { status: 'rejected' });
         }
 
@@ -154,6 +158,12 @@ export async function PATCH(req: NextRequest) {
         }
 
         await Promise.allSettled([flushReportsToKV(), flushStoreToKV()]);
+
+        if (takeDownPost && postId) {
+            revalidatePath('/');
+            if (takenDownSlug) revalidatePath(`/posts/${takenDownSlug}`);
+            revalidatePath('/category/[slug]', 'page');
+        }
 
         return NextResponse.json({ success: true, report: updated });
     } catch (err: any) {

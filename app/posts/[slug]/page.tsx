@@ -178,6 +178,52 @@ export default async function PostPage({ params }: PageProps) {
                 </div>
             )}
 
+            {post.status === 'unlisted' && (
+                <div className="mb-6 p-4 rounded-2xl bg-slate-500/10 border border-slate-500/30 text-slate-900 dark:text-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                    <div className="flex items-center gap-2.5 text-sm font-medium">
+                        <span className="text-xl">📦</span>
+                        <div>
+                            <span className="font-semibold block sm:inline mr-1">Avpublisert (de-listet):</span>
+                            <span>Dette innlegget vises ikke lenger på forsiden og er kun synlig for deg og redaksjonen.</span>
+                        </div>
+                    </div>
+                    {session?.isAdmin && (
+                        <Link href="/admin" className="inline-flex items-center justify-center text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-700 text-white hover:bg-slate-800 transition-all shadow-sm shrink-0">
+                            Åpne i Admin →
+                        </Link>
+                    )}
+                </div>
+            )}
+
+            {post.status === 'draft' && (
+                <div className="mb-6 p-4 rounded-2xl bg-fjord/10 border border-fjord/30 text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                    <div className="flex items-center gap-2.5 text-sm font-medium">
+                        <span className="text-xl">📝</span>
+                        <div>
+                            <span className="font-semibold block sm:inline mr-1">Utkast:</span>
+                            <span>Dette innlegget er lagret som utkast og er ikke publisert ennå.</span>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {post.status === 'rejected' && (
+                <div className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-900 dark:text-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                    <div className="flex items-center gap-2.5 text-sm font-medium">
+                        <span className="text-xl">⛔</span>
+                        <div>
+                            <span className="font-semibold block sm:inline mr-1">Avvist / tatt ned:</span>
+                            <span>Dette innlegget er ikke synlig for publikum.</span>
+                        </div>
+                    </div>
+                    {session?.isAdmin && (
+                        <Link href="/admin" className="inline-flex items-center justify-center text-xs font-semibold px-3 py-1.5 rounded-xl bg-red-600 text-white hover:bg-red-700 transition-all shadow-sm shrink-0">
+                            Håndter i Admin →
+                        </Link>
+                    )}
+                </div>
+            )}
+
             {/* 5-second view tracker — invisible, fires after reading */}
             <ViewTracker postId={post.id} />
 

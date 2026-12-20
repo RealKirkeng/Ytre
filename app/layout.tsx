@@ -5,13 +5,14 @@ import { Navbar } from '@/components/Navbar';
 import { Providers } from '@/components/Providers';
 import { Suspense } from 'react';
 import { getSession } from '@/lib/local-auth.server';
+import { getSettings } from '@/lib/local-store.server';
 import { PageTransition } from '@/components/PageTransition';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 const outfit = Outfit({ subsets: ['latin'], variable: '--font-outfit', display: 'swap' });
-const openSans = Open_Sans({ subsets: ['latin'], variable: '--font-opensans', display: 'swap' });
-const atkinson = Atkinson_Hyperlegible({ weight: ['400', '700'], subsets: ['latin'], variable: '--font-atkinson', display: 'swap' });
-const comicNeue = Comic_Neue({ weight: ['400', '700'], subsets: ['latin'], variable: '--font-comic', display: 'swap' });
+const openSans = Open_Sans({ subsets: ['latin'], variable: '--font-opensans', display: 'swap', preload: false });
+const atkinson = Atkinson_Hyperlegible({ weight: ['400', '700'], subsets: ['latin'], variable: '--font-atkinson', display: 'swap', preload: false });
+const comicNeue = Comic_Neue({ weight: ['400', '700'], subsets: ['latin'], variable: '--font-comic', display: 'swap', preload: false });
 
 export const metadata: Metadata = {
     metadataBase: new URL('https://ytre.no'),
@@ -60,16 +61,18 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
     const session = await getSession();
+    const settings = getSettings();
     const themeClass = session?.theme ? `theme-${session.theme}` : 'theme-original';
 
     let fontClass = 'font-sans-active'; // default
+    let optionalFontVar = '';
     if (session?.font === 'serif') fontClass = 'font-serif-active';
-    else if (session?.font === 'opensans') fontClass = 'font-opensans-active';
-    else if (session?.font === 'hyperlegible') fontClass = 'font-hyperlegible-active';
-    else if (session?.font === 'comic') fontClass = 'font-comic-active';
+    else if (session?.font === 'opensans') { fontClass = 'font-opensans-active'; optionalFontVar = openSans.variable; }
+    else if (session?.font === 'hyperlegible') { fontClass = 'font-hyperlegible-active'; optionalFontVar = atkinson.variable; }
+    else if (session?.font === 'comic') { fontClass = 'font-comic-active'; optionalFontVar = comicNeue.variable; }
 
     return (
-        <html lang="nb" className={`${inter.variable} ${outfit.variable} ${openSans.variable} ${atkinson.variable} ${comicNeue.variable} ${themeClass} ${fontClass}`}>
+        <html lang="nb" className={`${inter.variable} ${outfit.variable} ${optionalFontVar} ${themeClass} ${fontClass}`}>
             <body>
                 {/* Animated background orbs — fixed behind everything */}
                 <div className="bg-canvas" aria-hidden="true">
@@ -79,7 +82,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Providers>
                     <div className="page-content">
                         <Suspense>
-                            <Navbar />
+                            <Navbar initialVideoEnabled={settings.isVideoFeatureEnabled} />
                         </Suspense>
                         <main><PageTransition>{children}</PageTransition></main>
                     </div>

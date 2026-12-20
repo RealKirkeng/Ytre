@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyToken, getUserById } from '@/lib/local-auth.server';
-import { getPosts, createPost, getPostsByAuthor, updatePost, deletePost, getPostById, getEnrichedPosts, syncStoreFromKV, flushStoreToKV } from '@/lib/local-store.server';
+import { revalidatePath } from 'next/cache';
+import { verifyToken } from '@/lib/local-auth.server';
+import { createPost, updatePost, deletePost, getPostById, getEnrichedPosts, syncStoreFromKV, syncPostsFromKV, flushStoreToKV } from '@/lib/local-store.server';
 import { processBase64Image, processContentImages } from '@/lib/image-upload.server';
+
+const VALID_STATUSES = ['published', 'pending', 'rejected', 'draft', 'unlisted'] as const;
+const AUTHOR_ALLOWED_STATUSES = ['unlisted', 'draft', 'pending'] as const;
 
 export const runtime = 'nodejs';
 
@@ -44,7 +48,7 @@ export async function GET(req: NextRequest) {
 // POST — submit article (saved as 'pending', awaiting admin approval)
 export async function POST(req: NextRequest) {
     try {
-        await syncStoreFromKV();
+        await syncPostsFromKV(true);
         const token = req.cookies.get('auth-token')?.value;
         const user = token ? await verifyToken(token) : null;
         if (!user) return NextResponse.json({ error: 'Du må logge inn for å sende inn innlegg.' }, { status: 401 });
@@ -100,7 +104,15 @@ export async function POST(req: NextRequest) {
             authorName: user.name,
         });
 
-        await flushStoreToKV();
+        const ok = await flushStoreToKV();
+        if (!ok) {
+            return NextResponse.json(
+                { error: 'Kunne ikke lagre artikkelen i databasen. Prøv igjen om et øyeblikk.' },
+                { status: 503 }
+            );
+        }
+        revalidatePath('/');
+        revalidatePath('/admin');
         return NextResponse.json({ slug: post.slug, id: post.id, status: 'pending' }, { status: 201 });
     } catch (err: any) {
         console.error('[POST /api/posts fatal error]:', err);
@@ -111,29 +123,42 @@ export async function POST(req: NextRequest) {
     }
 }
 
-// DELETE — admin only
+// DELETE — admin or post author
 export async function DELETE(req: NextRequest) {
-    await syncStoreFromKV();
+    await syncPostsFromKV(true);
     const token = req.cookies.get('auth-token')?.value;
     const user = token ? await verifyToken(token) : null;
-    if (!user?.isAdmin) return NextResponse.json({ error: 'Ikke tilgang.' }, { status: 403 });
+    if (!user) return NextResponse.json({ error: 'Ikke logget inn.' }, { status: 401 });
 
     const { id } = await req.json();
     if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
     try {
+        const post = getPostById(id);
+        if (!post) return NextResponse.json({ error: 'Innlegg ikke funnet.' }, { status: 404 });
+
+        if (!user.isAdmin && post.authorId !== user.id) {
+            return NextResponse.json({ error: 'Ikke tilgang.' }, { status: 403 });
+        }
+
         const deleted = deletePost(id);
         if (!deleted) return NextResponse.json({ error: 'Innlegg ikke funnet.' }, { status: 404 });
-        await flushStoreToKV();
+        const ok = await flushStoreToKV();
+        if (!ok) {
+            return NextResponse.json({ error: 'Kunne ikke synkronisere sletting med databasen.' }, { status: 503 });
+        }
+        revalidatePath('/');
+        revalidatePath(`/posts/${post.slug}`);
+        revalidatePath('/category/[slug]', 'page');
         return NextResponse.json({ ok: true });
     } catch {
         return NextResponse.json({ error: 'Feil ved sletting.' }, { status: 500 });
     }
 }
 
-// PATCH — admin can update anything; author can edit their own pending/published post
+// PATCH — admin can update anything; author can edit their own post and de-list/resubmit
 export async function PATCH(req: NextRequest) {
-    await syncStoreFromKV();
+    await syncPostsFromKV(true);
     const token = req.cookies.get('auth-token')?.value;
     const user = token ? await verifyToken(token) : null;
     if (!user) return NextResponse.json({ error: 'Ikke logget inn.' }, { status: 401 });
@@ -145,7 +170,7 @@ export async function PATCH(req: NextRequest) {
         const post = getPostById(id);
         if (!post) return NextResponse.json({ error: 'Innlegg ikke funnet.' }, { status: 404 });
 
-        // Authors can only edit their own posts, and can't change status
+        // Authors can only edit their own posts
         if (!user.isAdmin && post.authorId !== user.id) {
             return NextResponse.json({ error: 'Ikke tilgang.' }, { status: 403 });
         }
@@ -166,13 +191,36 @@ export async function PATCH(req: NextRequest) {
         if (orgLevel !== undefined) updates.orgLevel = orgLevel;
         if (coAuthors !== undefined) updates.coAuthors = coAuthors;
         if (allowLicensing !== undefined) updates.allowLicensing = allowLicensing;
-        // Only admin can change status (approve/reject)
-        if (status !== undefined && user.isAdmin) updates.status = status;
+
+        if (status !== undefined) {
+            if (!VALID_STATUSES.includes(status)) {
+                return NextResponse.json({ error: 'Ugyldig status.' }, { status: 400 });
+            }
+            if (user.isAdmin) {
+                updates.status = status;
+            } else if (AUTHOR_ALLOWED_STATUSES.includes(status)) {
+                updates.status = status;
+            } else {
+                return NextResponse.json(
+                    { error: 'Kun redaksjonen kan publisere eller avvise artikler direkte.' },
+                    { status: 403 }
+                );
+            }
+        }
 
         const updated = updatePost(id, updates);
         if (!updated) return NextResponse.json({ error: 'Kunne ikke oppdatere.' }, { status: 500 });
         
-        await flushStoreToKV();
+        const ok = await flushStoreToKV();
+        if (!ok) {
+            return NextResponse.json(
+                { error: 'Kunne ikke lagre endringene i databasen. Prøv igjen.' },
+                { status: 503 }
+            );
+        }
+        revalidatePath('/');
+        revalidatePath(`/posts/${updated.slug}`);
+        revalidatePath('/category/[slug]', 'page');
         return NextResponse.json(updated);
     } catch {
         return NextResponse.json({ error: 'Feil ved oppdatering.' }, { status: 500 });

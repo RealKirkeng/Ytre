@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getVideos, createVideo, updateVideo, deleteVideo } from '@/lib/local-store.server';
+import { getVideos, createVideo, updateVideo, deleteVideo, syncVideosFromKV, flushStoreToKV } from '@/lib/local-store.server';
 import { verifyToken } from '@/lib/local-auth.server';
 import { writeFile } from 'fs/promises';
 import fs from 'fs';
@@ -8,12 +8,14 @@ import path from 'path';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+    await syncVideosFromKV();
     const videos = getVideos();
     return NextResponse.json(videos);
 }
 
 export async function POST(req: NextRequest) {
     try {
+        await syncVideosFromKV(true);
         const token = req.cookies.get('auth-token')?.value;
         const user = token ? await verifyToken(token) : null;
         if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -58,6 +60,7 @@ export async function POST(req: NextRequest) {
             authorId: user.id,
             authorName: user.name || 'Anonym',
         });
+        await flushStoreToKV();
         return NextResponse.json(video, { status: 201 });
     } catch (e: any) {
         return NextResponse.json({ error: e.message }, { status: 500 });
@@ -72,8 +75,10 @@ export async function PATCH(req: NextRequest) {
 
         if (!user.isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
+        await syncVideosFromKV(true);
         const { id, status } = await req.json();
         const video = updateVideo(id, { status });
+        await flushStoreToKV();
         return NextResponse.json(video);
     } catch (e: any) {
         return NextResponse.json({ error: e.message }, { status: 500 });
@@ -88,8 +93,10 @@ export async function DELETE(req: NextRequest) {
 
         if (!user.isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
+        await syncVideosFromKV(true);
         const { id } = await req.json();
         deleteVideo(id);
+        await flushStoreToKV();
         return NextResponse.json({ success: true });
     } catch (e: any) {
         return NextResponse.json({ error: e.message }, { status: 500 });
