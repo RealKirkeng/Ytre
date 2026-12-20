@@ -51,8 +51,8 @@ export default function KontaktPage() {
         <div className="min-h-screen px-4 sm:px-6 pt-20 sm:pt-24 pb-16 max-w-2xl mx-auto">
             {/* Header */}
             <div className="text-center mb-12">
-                <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white text-xl mx-auto mb-5"
-                    style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)', boxShadow: '0 8px 24px rgba(91,137,168,0.25)' }}
+                <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white text-xl mx-auto mb-5 shadow-md"
+                    style={{ backgroundColor: 'var(--btn-color)' }}
                 >
                     <MessageSquare className="w-6 h-6" />
                 </div>
@@ -120,8 +120,7 @@ export default function KontaktPage() {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-white font-semibold text-sm transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
-                        style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)', boxShadow: '0 4px 16px rgba(91,137,168,0.3)' }}
+                        className="btn-universal w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-semibold text-sm shadow-sm active:scale-95 disabled:opacity-60"
                     >
                         {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                         {loading ? 'Sender…' : 'Send melding'}

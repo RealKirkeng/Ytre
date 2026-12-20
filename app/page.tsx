@@ -7,6 +7,7 @@ import { FluidHero } from '@/components/FluidHero';
 import { DiscoveryFilters } from '@/components/DiscoveryFilters';
 import { SortFilter } from '@/components/SortFilter';
 import { HomepageModulesCarousel } from '@/components/HomepageModulesCarousel';
+import { getInitialColumns } from '@/lib/viewport.server';
 
 
 
@@ -105,7 +106,7 @@ async function getLocalPosts(
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-    await syncStoreFromKV();
+    const [, initialColumns] = await Promise.all([syncStoreFromKV(), getInitialColumns()]);
     const sp = await searchParams;
     const category = sp.category ?? '';
     const region = sp.region ?? '';
@@ -172,10 +173,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                                         key={cat.id}
                                         href={cat.id ? `/?category=${cat.id}` : '/'}
                                         className={`flex-shrink-0 px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all duration-300 border ${active
-                                            ? 'text-white border-transparent shadow-md'
+                                            ? 'btn-universal border-transparent shadow-md'
                                             : 'border-sand-dark/20 text-ink-400 hover:text-ink hover:bg-white/80 hover:border-fjord/30 hover:shadow-soft hover:-translate-y-0.5'
                                             }`}
-                                        style={active ? { background: 'linear-gradient(135deg,#5B89A8,#A87B8E)', borderColor: 'transparent' } : {}}
                                     >
                                         {cat.label}
                                     </Link>
@@ -212,7 +212,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                             <Link href="/skriv" className="mt-4 inline-block text-fjord text-sm hover:underline">Bli den første →</Link>
                         </div>
                     ) : (
-                        <MasonryGrid posts={posts} />
+                        <MasonryGrid posts={posts} initialColumns={initialColumns} />
                     )}
                 </section>
 
@@ -220,7 +220,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
                         <div className="flex items-center gap-2">
                             <div className="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-bold"
-                                style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>Y</div>
+                                style={{ backgroundColor: 'var(--btn-color)' }}>Y</div>
                             <span className="font-display font-bold text-ink text-sm">Ytre</span>
                         </div>
                         <p className="text-ink-300 text-sm">© 2026 · Fri ytring for unge norske stemmer</p>

@@ -58,9 +58,6 @@ export function FluidHero() {
             className="relative overflow-hidden px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-14 sm:pb-20 w-full h-full flex items-center justify-center"
             style={{ contain: 'layout style paint' }}
         >
-            {/* Ambient Background Glow */}
-            <div className="absolute inset-0 bg-gradient-to-b from-white/40 via-transparent to-sand/20 pointer-events-none z-20" />
-
             {/* Scrolling Transparent Words Background */}
             <div className="absolute inset-0 overflow-hidden pointer-events-none flex flex-col justify-center gap-6 sm:gap-8 font-display font-black whitespace-nowrap z-0 select-none opacity-[0.04]">
 
@@ -125,37 +122,13 @@ export function FluidHero() {
                 style={{ y: enableParallax ? y1 : 0 }}
                 className="relative text-center max-w-4xl mx-auto z-10 flex flex-col items-center"
             >
-                {/* Live badge */}
-                <motion.div
-                    initial={{ y: 20, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ delay: 0.1, duration: 0.8, ease: "easeOut" }}
-                    className="inline-flex items-center gap-2 bg-white/60 backdrop-blur-md border border-white/40 rounded-full px-5 py-2 text-xs text-fjord-dark font-semibold mb-8 shadow-sm hover:bg-white/80 transition-colors"
-                >
-                    <span className="relative flex h-2.5 w-2.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
-                    </span>
-                    Grunnlovens §100 — Fri ytring for alle
-                </motion.div>
-
                 {/* Headline — painted immediately for optimal LCP */}
                 <h1
                     className="font-display font-black text-ink leading-[1.05] tracking-tight mb-6 sm:mb-8"
-                    style={{ fontSize: 'clamp(2.4rem, 8vw, 6.5rem)', textShadow: '0 10px 40px rgba(0,0,0,0.05)' }}
+                    style={{ fontSize: 'clamp(2.4rem, 8vw, 6.5rem)' }}
                 >
                     Din plass.<br />
-                    <span className="relative">
-                        <span className="relative z-10" style={{
-                            background: 'linear-gradient(135deg, #1A1612 20%, #5B89A8 80%)',
-                            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-                            backgroundClip: 'text',
-                        }}>
-                            Din stemme.
-                        </span>
-                        {/* Soft glow behind "Din stemme" */}
-                        <div className="absolute -inset-x-6 -inset-y-4 bg-white/20 blur-2xl rounded-full z-0 pointer-events-none" />
-                    </span>
+                    Din stemme.
                 </h1>
 
                 {/* Value Props Row */}
@@ -187,11 +160,8 @@ export function FluidHero() {
                 >
                     <MagneticButton strength={0.4}>
                         <Link href="/skriv"
-                            className="group relative inline-flex items-center gap-3 px-6 py-5 rounded-3xl text-white font-bold text-base transition-all hover:scale-[1.03] active:scale-[0.97]"
-                            style={{ background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))', boxShadow: '0 8px 32px rgba(168,123,142,0.25), inset 0 1px 0 rgba(255,255,255,0.2)' }}
+                            className="btn-universal group relative inline-flex items-center gap-3 px-6 py-5 rounded-3xl font-bold text-base shadow-lg hover:scale-[1.03] active:scale-[0.97]"
                         >
-                            {/* Hover glow effect */}
-                            <div className="absolute inset-0 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 blur-xl mix-blend-overlay" style={{ background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))' }} />
                             <PenLine className="w-5 h-5 relative z-10" />
                             <span className="relative z-10">Bli hørt i dag</span>
                         </Link>
@@ -208,9 +178,6 @@ export function FluidHero() {
                     Utforsk sakene under
                 </motion.div>
             </motion.div>
-
-            {/* Soft gradient fade at the bottom to blend with the card overlay */}
-            <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-sand/50 to-transparent z-10 pointer-events-none" />
         </section>
     );
 }

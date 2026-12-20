@@ -76,7 +76,7 @@ function BliHortModule() {
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2.5 sm:gap-4">
-                    <Link href="/skriv" className="inline-flex items-center gap-2 px-5 sm:px-8 py-2.5 sm:py-3 rounded-xl bg-ink text-white text-xs sm:text-sm font-bold shadow-md hover:scale-105 transition-all">
+                    <Link href="/skriv" className="btn-universal inline-flex items-center gap-2 px-5 sm:px-8 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold shadow-md hover:scale-105 transition-all">
                         Skriv et innlegg ✍️
                     </Link>
                     <Link href="/send-video" className="inline-flex items-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-sand hover:bg-sand-dark text-ink text-xs sm:text-sm font-bold transition-all">

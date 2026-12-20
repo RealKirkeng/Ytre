@@ -46,8 +46,7 @@ export default function VideoerPage() {
                             </Link>
                         </div>
 
-                        <Link href="/send-video" className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full text-white font-bold tracking-wide shadow-lg transition-transform hover:scale-105 active:scale-95 text-sm sm:text-base w-full sm:w-auto"
-                            style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}
+                        <Link href="/send-video" className="btn-universal inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full font-bold tracking-wide shadow-lg hover:scale-105 active:scale-95 text-sm sm:text-base w-full sm:w-auto"
                         >
                             <PenLine className="w-5 h-5" />
                             Send inn din video

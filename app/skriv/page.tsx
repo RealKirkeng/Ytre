@@ -156,8 +156,7 @@ function MapDropdown({ regions, setRegions }: {
             <div className="flex gap-2 px-3 pt-2.5">
                 {(['fylke', 'kommune'] as GeoMode[]).map(m => (
                     <button key={m} onClick={() => setGeoMode(m)}
-                        className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${geoMode === m ? 'text-white' : 'bg-sand text-ink-400 hover:text-ink'}`}
-                        style={geoMode === m ? { background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' } : {}}>
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${geoMode === m ? 'btn-universal' : 'bg-sand text-ink-400 hover:text-ink'}`}>
                         {m === 'fylke' ? 'Fylke' : 'Kommune'}
                     </button>
                 ))}
@@ -273,8 +272,7 @@ function SourcesDropdown({ sources, setSources }: { sources: string[]; setSource
                         className="flex-1 text-xs px-3 py-2 rounded-lg bg-sand border border-sand-dark/40 outline-none focus:border-fjord/50 text-ink"
                     />
                     <button onClick={add}
-                        className="px-3 py-2 rounded-lg text-white text-xs font-semibold"
-                        style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                        className="btn-universal px-3 py-2 rounded-lg text-xs font-semibold">
                         + Legg til
                     </button>
                 </div>
@@ -373,7 +371,7 @@ function CoAuthorsDropdown({ coAuthors, setCoAuthors }: { coAuthors: string[]; s
                     <button
                         type="button"
                         onClick={add}
-                        className="px-3 py-1.5 rounded-xl bg-fjord text-white text-xs font-semibold hover:bg-fjord-dark transition-colors"
+                        className="btn-universal px-3 py-1.5 rounded-xl text-xs font-semibold"
                     >
                         Legg til
                     </button>
@@ -618,8 +616,7 @@ function InlineImageModal({
                         type="button"
                         disabled={!activeSrc}
                         onClick={handleInsert}
-                        className="px-5 py-2 rounded-xl text-xs font-semibold text-white transition-all hover:brightness-110 active:scale-95 disabled:opacity-50"
-                        style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}
+                        className="btn-universal px-5 py-2 rounded-xl text-xs font-semibold active:scale-95 disabled:opacity-50"
                     >
                         Sett inn bilde
                     </button>
@@ -997,8 +994,7 @@ export default function SkrivPage() {
                             <Eye className="w-3.5 h-3.5" /> {preview ? 'Skriv' : 'Forhåndsvis'}
                         </button>
                         <button onClick={handleSubmit} disabled={loading}
-                            className="flex items-center gap-1.5 text-sm px-5 py-2 rounded-xl text-white font-semibold transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
-                            style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                            className="btn-universal flex items-center gap-1.5 text-sm px-5 py-2 rounded-xl font-semibold active:scale-95 disabled:opacity-60">
                             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <PenLine className="w-3.5 h-3.5" />}
                             Publiser
                         </button>
@@ -1078,7 +1074,7 @@ export default function SkrivPage() {
                                 {CATEGORIES.map(cat => (
                                     <button key={cat.id} onClick={() => setCategory(cat.id === category ? '' : cat.id)}
                                         className={`px-4 py-2 rounded-full text-sm font-medium transition-all border ${category === cat.id
-                                            ? 'bg-fjord text-white border-fjord shadow-sm'
+                                            ? 'btn-universal border-transparent shadow-sm'
                                             : 'border-sand-dark/60 text-ink-400 hover:text-ink hover:border-fjord/40 bg-white'}`}>
                                         {cat.label}
                                     </button>
@@ -1289,8 +1285,7 @@ export default function SkrivPage() {
                                     <button
                                         onClick={handleFinalSubmit}
                                         disabled={!agreed}
-                                        className="flex-1 px-6 py-3.5 rounded-2xl text-white font-bold transition-all hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
-                                        style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}
+                                        className="btn-universal flex-1 px-6 py-3.5 rounded-2xl font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         Send inn artikkel
                                     </button>
@@ -1330,8 +1325,7 @@ function SuccessScreen() {
                     Se mine innlegg
                 </Link>
                 <Link href="/"
-                    className="px-8 py-3.5 rounded-2xl text-white font-bold transition-all hover:brightness-110"
-                    style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                    className="btn-universal px-8 py-3.5 rounded-2xl font-bold">
                     Tilbake til forsiden
                 </Link>
             </div>

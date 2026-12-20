@@ -586,11 +586,7 @@ export function VerifierClient() {
                                         <button
                                             type="submit"
                                             disabled={loading}
-                                            className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl text-white font-semibold text-sm transition-all hover:brightness-110 active:scale-98 disabled:opacity-60 shadow-md cursor-pointer"
-                                            style={{
-                                                background: 'linear-gradient(135deg,#5B89A8,#A87B8E)',
-                                                boxShadow: '0 4px 16px rgba(91, 137, 168, 0.25)',
-                                            }}
+                                            className="btn-universal w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl font-semibold text-sm active:scale-98 disabled:opacity-60 shadow-md cursor-pointer"
                                         >
                                             {loading ? (
                                                 <>

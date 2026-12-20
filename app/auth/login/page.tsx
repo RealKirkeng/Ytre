@@ -40,8 +40,8 @@ export default function LoginPage() {
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className="w-full max-w-md">
 
                 <div className="text-center mb-8">
-                    <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white text-xl font-bold mx-auto mb-4"
-                        style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)', boxShadow: '0 8px 24px rgba(91,137,168,0.25)' }}>Y</div>
+                    <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white text-xl font-bold mx-auto mb-4 shadow-md"
+                        style={{ backgroundColor: 'var(--btn-color)' }}>Y</div>
                     <h1 className="font-display text-3xl font-bold text-ink mb-1">Logg inn</h1>
                     <p className="text-ink-400 text-sm">Velkommen tilbake til Ytre</p>
                 </div>
@@ -65,8 +65,7 @@ export default function LoginPage() {
                                 placeholder="••••••••" className="input-nordic w-full text-sm" />
                         </div>
                         <button type="submit" disabled={loading}
-                            className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl text-white font-semibold text-sm mt-2 transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
-                            style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)', boxShadow: '0 4px 16px rgba(91,137,168,0.3)' }}>
+                            className="btn-universal w-full flex items-center justify-center gap-2 py-3 rounded-2xl font-semibold text-sm mt-2 shadow-sm active:scale-95 disabled:opacity-60">
                             {loading ? '⏳ Logger inn…' : '→ Logg inn'}
                         </button>
                     </form>

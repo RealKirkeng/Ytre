@@ -223,7 +223,7 @@ function ProfilePageContent() {
                                     className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-sand-dark/40" />
                             ) : (
                                 <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-white text-xl sm:text-2xl font-black shadow-sm"
-                                    style={{ background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))' }}>
+                                    style={{ backgroundColor: 'var(--btn-color)' }}>
                                     {user.name[0].toUpperCase()}
                                 </div>
                             )}
@@ -292,8 +292,7 @@ function ProfilePageContent() {
                         <div className="flex items-center justify-between mb-2">
                             <h2 className="font-display font-bold text-ink text-lg">Publiseringer</h2>
                             <Link href="/skriv"
-                                className="flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-bold shadow-sm hover:brightness-110 active:scale-95 transition-all"
-                                style={{ background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))' }}>
+                                className="btn-universal flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold shadow-sm active:scale-95">
                                 <PenLine className="w-4 h-4" /> Nytt innlegg
                             </Link>
                         </div>
@@ -328,7 +327,7 @@ function ProfilePageContent() {
                                                     <textarea value={editData.content} onChange={e => setEditData(d => ({ ...d, content: e.target.value }))}
                                                         rows={8} className="w-full bg-sand/50 p-2.5 rounded-xl border border-sand-dark/40 text-sm resize-none" placeholder="Innhold" />
                                                     <div className="flex gap-2">
-                                                        <button onClick={saveEdit} disabled={saving} className="flex-1 bg-fjord text-white py-2 rounded-xl text-sm font-bold">Lagre</button>
+                                                        <button onClick={saveEdit} disabled={saving} className="btn-universal flex-1 py-2 rounded-xl text-sm font-bold">Lagre</button>
                                                         <button onClick={() => setEditId(null)} className="flex-1 border border-sand-dark/60 text-ink-400 py-2 rounded-xl text-sm font-bold">Avbryt</button>
                                                     </div>
                                                 </div>

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, ArrowRight } from 'lucide-react';
+import { PenLine, Menu, X, LogOut, User, Settings, ShieldCheck, LogIn, UserPlus } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 const glass: React.CSSProperties = {
@@ -179,9 +179,9 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                         onClick={() => router.push('/')}
                     >
                         <div className="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm"
-                            style={{ background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))' }}>Y</div>
+                            style={{ backgroundColor: 'var(--btn-color)' }}>Y</div>
                         <span className="font-display font-bold text-ink text-sm tracking-tight whitespace-nowrap">
-                            Y<span className="text-fjord">tre</span>
+                            Ytre
                         </span>
                     </motion.div>
 
@@ -260,7 +260,7 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                     ) : (
                                         <div
                                             className="w-full h-full flex items-center justify-center text-white text-[11px] font-bold"
-                                            style={{ background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))' }}
+                                            style={{ backgroundColor: 'var(--btn-color)' }}
                                         >
                                             {user.name && user.name.length > 0 ? user.name[0].toUpperCase() : 'U'}
                                         </div>
@@ -279,11 +279,11 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                     initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                     animate={{ opacity: 1, y: 0, scale: 1 }}
                                     exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                                    className="absolute top-full mt-2 right-0 w-64 rounded-3xl p-2 pointer-events-auto z-[60] border border-sand-dark/30 shadow-2xl"
-                                    style={{ ...glass, background: 'rgba(255,255,255,0.96)' }}
+                                    className="absolute top-full mt-2 right-0 w-56 rounded-2xl p-1.5 pointer-events-auto z-[60] border shadow-card-lg"
+                                    style={{ backgroundColor: 'var(--popover-bg)', borderColor: 'var(--card-border)' }}
                                 >
                                     {/* User info header */}
-                                    <div className="px-3.5 py-2.5 mb-1.5 flex items-center gap-3 rounded-2xl bg-sand/30 border border-sand-dark/20">
+                                    <div className="px-3 py-2.5 flex items-center gap-2.5 border-b border-sand-dark/20 mb-1">
                                         <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 flex items-center justify-center shadow-sm">
                                             {user ? (
                                                 user.avatarUrl ? (
@@ -291,7 +291,7 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                                 ) : (
                                                     <div
                                                         className="w-full h-full flex items-center justify-center text-white text-xs font-bold"
-                                                        style={{ background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))' }}
+                                                        style={{ backgroundColor: 'var(--btn-color)' }}
                                                     >
                                                         {user.name && user.name.length > 0 ? user.name[0].toUpperCase() : 'U'}
                                                     </div>
@@ -303,7 +303,7 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                             )}
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                            <p className="text-sm font-bold text-ink truncate leading-tight">
+                                            <p className="text-sm font-semibold text-ink truncate leading-tight">
                                                 {user ? (user.name || 'Bruker') : 'Velkommen'}
                                             </p>
                                             <p className="text-[11px] text-ink-300 truncate">
@@ -313,22 +313,14 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                     </div>
 
                                     {/* Action items */}
-                                    <div className="space-y-1">
-                                        {/* "Skriv" action button */}
+                                    <div className="space-y-0.5">
                                         <Link
                                             href="/skriv"
                                             onClick={() => setProfileOpen(false)}
-                                            className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-white font-semibold text-sm shadow-sm transition-all group overflow-hidden mb-1"
-                                            style={{
-                                                background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))',
-                                                boxShadow: '0 2px 8px rgba(91, 137, 168, 0.25)'
-                                            }}
+                                            className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
                                         >
-                                            <div className="flex items-center gap-2.5">
-                                                <PenLine className="w-4 h-4 text-white shrink-0" />
-                                                <span>Skriv</span>
-                                            </div>
-                                            <ArrowRight className="w-3.5 h-3.5 text-white/80 group-hover:text-white group-hover:translate-x-0.5 transition-transform" />
+                                            <PenLine className="w-4 h-4 text-ink-400 shrink-0" />
+                                            <span>Skriv</span>
                                         </Link>
 
                                         {user ? (
@@ -336,18 +328,18 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                                 <Link
                                                     href="/profil"
                                                     onClick={() => setProfileOpen(false)}
-                                                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium text-ink-400 hover:text-fjord hover:bg-fjord/5 transition-all group"
+                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
                                                 >
-                                                    <User className="w-4 h-4 text-fjord shrink-0" />
+                                                    <User className="w-4 h-4 text-ink-400 shrink-0" />
                                                     <span>Profil</span>
                                                 </Link>
 
                                                 <Link
                                                     href="/profil?tab=settings"
                                                     onClick={() => setProfileOpen(false)}
-                                                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium text-ink-400 hover:text-fjord hover:bg-fjord/5 transition-all group"
+                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
                                                 >
-                                                    <Settings className="w-4 h-4 text-fjord shrink-0" />
+                                                    <Settings className="w-4 h-4 text-ink-400 shrink-0" />
                                                     <span>Innstillinger</span>
                                                 </Link>
 
@@ -355,48 +347,43 @@ export function Navbar({ initialVideoEnabled }: { initialVideoEnabled?: boolean 
                                                     <Link
                                                         href="/admin"
                                                         onClick={() => setProfileOpen(false)}
-                                                        className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-semibold text-red-600 hover:bg-red-50/80 transition-all group"
+                                                        className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
                                                     >
-                                                        <div className="flex items-center gap-3">
-                                                            <ShieldCheck className="w-4 h-4 text-red-600 shrink-0" />
-                                                            <span>Admin</span>
-                                                        </div>
-                                                        <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
-                                                            Admin
-                                                        </span>
+                                                        <ShieldCheck className="w-4 h-4 text-ink-400 shrink-0" />
+                                                        <span>Admin</span>
                                                     </Link>
                                                 )}
 
-                                                <div className="border-t border-sand-dark/20 my-1 mx-1" />
+                                                <div className="border-t border-sand-dark/20 my-1" />
 
                                                 <button
                                                     type="button"
                                                     onClick={() => { setProfileOpen(false); handleLogout(); }}
-                                                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium text-red-600 hover:bg-red-50/80 transition-all group cursor-pointer"
+                                                    className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink-400 hover:text-ink hover:bg-[var(--hover-surface)] transition-colors cursor-pointer"
                                                 >
-                                                    <LogOut className="w-4 h-4 text-red-500 shrink-0" />
+                                                    <LogOut className="w-4 h-4 text-ink-400 shrink-0" />
                                                     <span>Logg ut</span>
                                                 </button>
                                             </>
                                         ) : (
-                                            <div className="space-y-1 pt-0.5">
+                                            <>
                                                 <Link
                                                     href="/auth/login"
                                                     onClick={() => setProfileOpen(false)}
-                                                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium text-ink-400 hover:text-fjord hover:bg-fjord/5 transition-all"
+                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
                                                 >
-                                                    <LogIn className="w-4 h-4 text-fjord shrink-0" />
+                                                    <LogIn className="w-4 h-4 text-ink-400 shrink-0" />
                                                     <span>Logg inn</span>
                                                 </Link>
                                                 <Link
                                                     href="/auth/signup"
                                                     onClick={() => setProfileOpen(false)}
-                                                    className="flex items-center justify-center px-4 py-2.5 rounded-2xl text-sm font-semibold text-white shadow-sm transition-all"
-                                                    style={{ background: 'var(--gradient-main, linear-gradient(135deg,#5B89A8,#A87B8E))', boxShadow: '0 2px 8px rgba(91,137,168,0.25)' }}
+                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-ink hover:bg-[var(--hover-surface)] transition-colors"
                                                 >
-                                                    Opprett konto
+                                                    <UserPlus className="w-4 h-4 text-ink-400 shrink-0" />
+                                                    <span>Opprett konto</span>
                                                 </Link>
-                                            </div>
+                                            </>
                                         )}
                                     </div>
                                 </motion.div>

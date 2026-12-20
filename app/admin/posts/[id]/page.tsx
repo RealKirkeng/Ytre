@@ -295,7 +295,7 @@ export default function AdminReviewPage() {
 
                             <div className="flex items-center gap-2.5 pb-8 border-b border-sand-dark/40">
                                 <div className="w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0 shadow-sm"
-                                    style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                                    style={{ backgroundColor: 'var(--btn-color)' }}>
                                     {(post.authorName || 'A')[0].toUpperCase()}
                                 </div>
                                 <div>

@@ -341,7 +341,7 @@ export default async function PostPage({ params }: PageProps) {
                                 />
                             ) : (
                                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white text-xs sm:text-sm font-bold shrink-0 shadow-sm"
-                                    style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                                    style={{ backgroundColor: 'var(--btn-color)' }}>
                                     {(post.profiles?.username || 'A')[0].toUpperCase()}
                                 </div>
                             )}

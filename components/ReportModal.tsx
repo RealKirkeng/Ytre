@@ -195,7 +195,7 @@ export function ReportModal({ isOpen, onClose, post }: ReportModalProps) {
                                 <div className="pt-4">
                                     <button
                                         onClick={handleClose}
-                                        className="px-6 py-2.5 rounded-2xl bg-fjord text-white font-semibold text-sm hover:bg-fjord-dark transition-all shadow-sm"
+                                        className="btn-universal px-6 py-2.5 rounded-2xl font-semibold text-sm shadow-sm"
                                     >
                                         Lukk vindu
                                     </button>

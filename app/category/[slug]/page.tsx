@@ -4,6 +4,7 @@ import type { Post } from '@/components/ArticleCard';
 import { CATEGORY_LABEL, CATEGORY_ICON, SLUG_TO_DB_CATEGORY } from '@/lib/constants';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { getInitialColumns } from '@/lib/viewport.server';
 
 interface Props { params: Promise<{ slug: string }> }
 
@@ -53,7 +54,7 @@ export default async function CategoryPage({ params }: Props) {
         );
     }
 
-    const posts = await getPostsByCategory(dbCat);
+    const [posts, initialColumns] = await Promise.all([getPostsByCategory(dbCat), getInitialColumns()]);
     const label = CATEGORY_LABEL[dbCat] || dbCat;
     const icon = CATEGORY_ICON[dbCat] || '📄';
 
@@ -73,7 +74,7 @@ export default async function CategoryPage({ params }: Props) {
                         </div>
                     </div>
                 </div>
-                <MasonryGrid posts={posts} />
+                <MasonryGrid posts={posts} initialColumns={initialColumns} />
             </section>
         </div>
     );

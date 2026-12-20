@@ -85,7 +85,7 @@ export function CommentSection({ postId }: { postId: string }) {
                                     <img src={c.authorAvatar} alt="" className="w-7 h-7 rounded-full border border-sand-dark object-cover shrink-0" />
                                 ) : (
                                     <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 shadow-sm"
-                                        style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                                        style={{ backgroundColor: 'var(--btn-color)' }}>
                                         {c.authorName?.[0]?.toUpperCase() || '?'}
                                     </div>
                                 )}
@@ -115,7 +115,7 @@ export function CommentSection({ postId }: { postId: string }) {
                                             <button type="button" onClick={() => setReplyTo(null)}
                                                 className="px-3 py-1.5 rounded-lg text-xs font-bold text-ink-300 hover:bg-white/50">Avbryt</button>
                                             <button type="submit" disabled={!replyContent.trim() || submitting}
-                                                className="px-4 py-1.5 rounded-lg bg-fjord text-white text-xs font-bold disabled:opacity-50">
+                                                className="btn-universal px-4 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">
                                                 Svar
                                             </button>
                                         </div>
@@ -146,8 +146,7 @@ export function CommentSection({ postId }: { postId: string }) {
                         <div className="flex items-center justify-between px-4 pb-3">
                             <span className="text-xs text-ink-300">{content.length}/500</span>
                             <button type="submit" disabled={!content.trim() || submitting}
-                                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-sm font-semibold disabled:opacity-40 hover:brightness-110"
-                                style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                                className="btn-universal flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-40">
                                 {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PenLine className="w-3.5 h-3.5" />}
                                 Send
                             </button>
@@ -169,8 +168,7 @@ export function CommentSection({ postId }: { postId: string }) {
                         <Link href="/auth/login"
                             className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-sand-dark/60 text-sm font-medium text-ink-400 hover:bg-sand/60 transition-colors">Logg inn</Link>
                         <Link href="/auth/signup"
-                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-white text-sm font-semibold hover:brightness-110"
-                            style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>Registrer gratis</Link>
+                            className="btn-universal w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-semibold">Registrer gratis</Link>
                     </div>
                 </div>
             )}

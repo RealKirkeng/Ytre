@@ -164,8 +164,7 @@ export default function SendVideoPage() {
                                 <button
                                     type="submit"
                                     disabled={loading}
-                                    className="w-full mt-2 py-4 rounded-2xl text-white font-bold text-base transition-all hover:scale-[1.02] active:scale-95 flex justify-center items-center gap-2 shadow-md disabled:opacity-70 disabled:hover:scale-100"
-                                    style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}
+                                    className="btn-universal w-full mt-2 py-4 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 flex justify-center items-center gap-2 shadow-md disabled:opacity-70 disabled:hover:scale-100"
                                 >
                                     {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <PenLine className="w-5 h-5" />}
                                     Send til redaksjonen

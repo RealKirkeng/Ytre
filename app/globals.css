@@ -17,6 +17,11 @@
   --fjord: #5B89A8;
   --fjord-dark: #4A6F88;
   --orb-opacity: 0.55;
+  /* ── Universal knappfarge (endre denne HEX-koden for å endre alle knapper i standardmodus) ── */
+  --btn-color: #123458;
+  --btn-text: #FFFFFF;
+  --popover-bg: #FFFFFF;
+  --hover-surface: rgba(26, 22, 18, 0.05);
 }
 
 /* ── Darkness Theme ── */
@@ -32,6 +37,10 @@
   --glass-bg: rgba(26, 22, 18, 0.85);
   --glass-border: rgba(255, 255, 255, 0.12);
   --orb-opacity: 0.2;
+  --btn-color: #3B6FA3;
+  --btn-text: #FFFFFF;
+  --popover-bg: #1E1B18;
+  --hover-surface: rgba(255, 255, 255, 0.08);
 }
 
 /* ── Gradient Themes — Shared logic ── */
@@ -49,27 +58,33 @@
   --glass-bg: rgba(255, 255, 255, 0.8);
   --glass-border: rgba(255, 255, 255, 0.4);
   --orb-opacity: 0.3;
+  --popover-bg: #FFFFFF;
+  --hover-surface: rgba(26, 22, 18, 0.05);
 }
 
 .theme-blue {
   --bg-primary: #5B89A8;
   --gradient-main: linear-gradient(135deg, #5B89A8, #8FA9BB);
+  --btn-color: #3D6B88;
 }
 
 .theme-purple {
   --bg-primary: #A87B8E;
   --gradient-main: linear-gradient(135deg, #A87B8E, #C99FB1);
+  --btn-color: #7D5366;
 }
 
 .theme-rose {
   --bg-primary: #E8A598;
   --gradient-main: linear-gradient(135deg, #E8A598, #F2D1C1);
+  --btn-color: #B86557;
 }
 
 .theme-pride {
   --bg-primary: #FDFBFA;
   --gradient-main: linear-gradient(135deg, #EF4444, #F59E0B, #10B981, #3B82F6, #8B5CF6);
   --text-primary: #1A1612;
+  --btn-color: #123458;
 }
 
 /* ── Animated background orbs ── */
@@ -296,8 +311,25 @@
     @apply rounded-xl px-4 py-3 text-ink placeholder-ink-300 focus:outline-none focus:ring-2 focus:ring-fjord/30 focus:border-fjord/50 transition-all;
   }
 
+  .btn-universal {
+    background: var(--btn-color);
+    background-color: var(--btn-color);
+    color: var(--btn-text);
+    transition: filter 0.2s ease, transform 0.15s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .btn-universal:hover:not(:disabled) {
+    filter: brightness(1.15);
+  }
+
   .btn-primary {
-    @apply bg-fjord text-white rounded-xl px-6 py-3 font-medium hover:bg-fjord-dark active:scale-95 transition-all shadow-sm;
+    background-color: var(--btn-color);
+    color: var(--btn-text);
+    @apply rounded-xl px-6 py-3 font-medium active:scale-95 transition-all shadow-sm;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.15);
   }
 
   /* Reading typography */

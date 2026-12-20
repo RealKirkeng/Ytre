@@ -152,7 +152,7 @@ export default function AdminPage() {
                         </h1>
                     </div>
                     <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-sm"
-                        style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                        style={{ backgroundColor: 'var(--btn-color)' }}>
                         {user.name[0].toUpperCase()}
                     </div>
                 </div>
@@ -168,8 +168,7 @@ export default function AdminPage() {
                 {/* Tabs */}
                 <div className="flex flex-wrap gap-2 mb-6">
                     <button onClick={() => setTab('pending')}
-                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'pending' ? 'text-white shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}
-                        style={tab === 'pending' ? { background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' } : {}}>
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'pending' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <PenLine className="w-3.5 h-3.5" />
                         Til godkjenning
                         {pending.length > 0 && (
@@ -177,29 +176,25 @@ export default function AdminPage() {
                         )}
                     </button>
                     <button onClick={() => setTab('published')}
-                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'published' ? 'text-white shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}
-                        style={tab === 'published' ? { background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' } : {}}>
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'published' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <Check className="w-5 h-5" />
                         Publiserte
                         <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'published' ? 'bg-white/25 text-white' : 'bg-sand-dark/60 text-ink-400'}`}>{published.length}</span>
                     </button>
                     <button onClick={() => setTab('unlisted')}
-                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'unlisted' ? 'text-white shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}
-                        style={tab === 'unlisted' ? { background: 'linear-gradient(135deg,#475569,#334155)' } : {}}>
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'unlisted' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <span className="text-base leading-none">📦</span>
                         Avpubliserte
                         <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'unlisted' ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-700'}`}>{unlisted.length}</span>
                     </button>
                     <button onClick={() => setTab('rejected')}
-                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'rejected' ? 'text-white shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}
-                        style={tab === 'rejected' ? { background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' } : {}}>
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'rejected' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <X className="w-5 h-5" />
                         Avviste
                         <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold leading-none ${tab === 'rejected' ? 'bg-white/25 text-white' : 'bg-red-500/20 text-red-600'}`}>{rejected.length}</span>
                     </button>
                     <button onClick={() => setTab('reports')}
-                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'reports' ? 'text-white shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}
-                        style={tab === 'reports' ? { background: 'linear-gradient(135deg,#DC2626,#991B1B)' } : {}}>
+                        className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'reports' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <span className="text-base leading-none">🚩</span>
                         Varsler & Klager
                         {pendingReports.length > 0 && (
@@ -207,8 +202,7 @@ export default function AdminPage() {
                         )}
                     </button>
                     <button onClick={() => setTab('settings')}
-                        className={`ml-auto flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'settings' ? 'text-white shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}
-                        style={tab === 'settings' ? { background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' } : {}}>
+                        className={`ml-auto flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'settings' ? 'btn-universal shadow-sm' : 'bg-white border border-sand-dark/40 text-ink-400 hover:text-ink'}`}>
                         <span className="text-base leading-none">⚙️</span>
                         Innstillinger
                     </button>
@@ -281,8 +275,7 @@ export default function AdminPage() {
                                             rows={8} className="input-nordic w-full text-sm resize-none" />
                                         <div className="flex gap-2 pt-1">
                                             <button onClick={saveEdit} disabled={saving}
-                                                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-sm font-semibold"
-                                                style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}>
+                                                className="btn-universal flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold">
                                                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Lagre
                                             </button>
                                             <button onClick={() => setEditId(null)}
@@ -343,7 +336,7 @@ export default function AdminPage() {
                                             <div className="flex gap-2 mt-4 pt-4 border-t border-sand-dark/20 flex-wrap">
                                                 {contentType === 'articles' ? (
                                                     <Link href={`/admin/posts/${p.id}`}
-                                                        className="flex-auto flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-fjord text-white text-sm font-semibold transition-all hover:brightness-110">
+                                                        className="btn-universal flex-auto flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-sm font-semibold">
                                                         <Eye className="w-4 h-4" /> Les og Vurder
                                                     </Link>
                                                 ) : (
@@ -396,7 +389,7 @@ export default function AdminPage() {
                                                     Publiser igjen
                                                 </button>
                                                 <button onClick={() => handleApprove(p.id, 'pending')} disabled={approving === `${contentType}-${p.id}`}
-                                                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-fjord text-white text-sm font-semibold transition-all hover:brightness-110 disabled:opacity-60">
+                                                    className="btn-universal flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-60">
                                                     {approving === `${contentType}-${p.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
                                                     Flytt til vurdering
                                                 </button>
@@ -407,7 +400,7 @@ export default function AdminPage() {
                                         {p.status === 'rejected' && (
                                             <div className="flex gap-2 mt-4 pt-4 border-t border-sand-dark/20 flex-wrap">
                                                 <button onClick={() => handleApprove(p.id, 'pending')} disabled={approving === `${contentType}-${p.id}`}
-                                                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-fjord text-white text-sm font-semibold transition-all hover:brightness-110">
+                                                    className="btn-universal flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold">
                                                     {approving === `${contentType}-${p.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
                                                     Gjenopprett til vurdering
                                                 </button>

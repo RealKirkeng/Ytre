@@ -18,6 +18,7 @@ module.exports = {
                 moss: { DEFAULT: '#7A9E7E', light: '#9ABE9E', dark: '#5A7E5E' },
                 heather: { DEFAULT: '#A87B8E', light: '#C49BAD', dark: '#8A5B6E' },
                 amber: { DEFAULT: '#C9A06A', light: '#E0BC8C', dark: '#A8804A' },
+                btn: { DEFAULT: 'var(--btn-color)', text: 'var(--btn-text)' },
                 // Text
                 ink: { DEFAULT: '#1A1612', 50: '#F5F3F0', 100: '#E8E3DC', 200: '#C9BFB4', 300: '#A89F94', 400: '#7D756C', 500: '#5C564F', 600: '#3E3A35', 700: '#2A2520' },
             },

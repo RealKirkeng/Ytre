@@ -109,8 +109,7 @@ export function CropModal({ image, onClose, onCropComplete }: CropModalProps) {
                         <button
                             onClick={handleSave}
                             disabled={loading}
-                            className="flex-1 px-6 py-3 rounded-2xl text-white font-bold transition-all hover:brightness-110 disabled:opacity-50 flex items-center justify-center gap-2"
-                            style={{ background: 'linear-gradient(135deg,#5B89A8,#A87B8E)' }}
+                            className="btn-universal flex-1 px-6 py-3 rounded-2xl font-bold active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {loading ? (
                                 <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
